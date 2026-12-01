@@ -1,41 +1,49 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { iniciarSesion } from '../services/auth.services.js'
+import { validarLogin } from '../validations/auth.validation.js'
 
 export default function Login() {
+  const navegar = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [mensaje, setMensaje] = useState('')
+  const [enviando, setEnviando] = useState(false)
 
-  function manejarEnvio(evento) {
+  async function manejarEnvio(evento) {
     evento.preventDefault() // evita que el formulario recargue la página
+    if (enviando) return
     setError('')
-    setMensaje('')
 
-    if (!email.trim() || !password) {
-      setError('Completa el correo y la contraseña')
-      return
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setError('El correo no es válido')
+    const errorValidacion = validarLogin(email.trim(), password)
+    if (errorValidacion) {
+      setError(errorValidacion)
       return
     }
 
-    // TODO: cuando exista el backend, aquí va la llamada a la API
-    // (POST /api/auth/login). Por ahora el inicio de sesión es simulado.
-    setMensaje(`Inicio de sesión simulado para ${email}`)
+    setEnviando(true)
+    try {
+      await iniciarSesion({ email, password })
+      navegar('/zona', { replace: true })
+    } catch (errorSesion) {
+      setError(errorSesion.message || 'No fue posible iniciar sesión. Intenta de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
   }
 
   return (
     <section className="login">
       <h1 className="login__titulo">Iniciar sesión</h1>
 
-      <form className="login__formulario" onSubmit={manejarEnvio} noValidate>
+      <form className="login__formulario" onSubmit={manejarEnvio} aria-busy={enviando} noValidate>
         <label htmlFor="email">Correo</label>
         <input
           id="email"
           type="email"
           autoComplete="email"
           value={email}
+          disabled={enviando}
           onChange={(e) => setEmail(e.target.value)}
         />
 
@@ -45,14 +53,16 @@ export default function Login() {
           type="password"
           autoComplete="current-password"
           value={password}
+          disabled={enviando}
           onChange={(e) => setPassword(e.target.value)}
         />
 
-        <button type="submit" className="login__boton">Entrar</button>
+        <button type="submit" className="login__boton" disabled={enviando}>
+          {enviando ? 'Entrando…' : 'Entrar'}
+        </button>
       </form>
 
       {error && <p className="login__error" role="alert">{error}</p>}
-      {mensaje && <p className="login__mensaje">{mensaje}</p>}
     </section>
   )
 }

@@ -1,0 +1,17 @@
+import { obtenerActivo, actuar } from '../services/encuentros.services.js'
+import { encuentroVista, resultadoTurnoVista } from '../views/encuentros.vista.js'
+import { respuestaExitosa } from '../views/respuesta.vista.js'
+
+export async function obtener(req, res) {
+    res.json(respuestaExitosa({ encuentro: encuentroVista(await obtenerActivo(req.usuario.id)) }))
+}
+
+async function resolver(req, res, accion) {
+    const resultado = await actuar(req.usuario.id, req.params.id, req.body, accion)
+    res.json(respuestaExitosa(resultadoTurnoVista(resultado)))
+}
+
+export const atacar = (req, res) => resolver(req, res, 'ATAQUE')
+export const capturar = (req, res) => resolver(req, res, 'CAPTURA')
+export const curar = (req, res) => resolver(req, res, 'CURACION')
+export const huir = (req, res) => resolver(req, res, 'HUIDA')

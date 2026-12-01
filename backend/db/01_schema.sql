@@ -1,0 +1,1 @@
+-- El esquema se administra con las migraciones de backend/src/database/.

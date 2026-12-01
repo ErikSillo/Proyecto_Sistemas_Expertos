@@ -1,27 +1,149 @@
-# Aventura Web - ISC-305
+# Vaelthyra: Guardianes Elementales
 
-Stack: React + Vite · Node + Express · PostgreSQL · Docker Compose
+Proyecto Integrador ISC-305 · Programación Web · III PAC 2026. Equipo: **Los Ángeles Azules**.
 
-## Requisitos
-Docker Desktop y Git. No hace falta instalar Node.
+API REST del juego implementada conforme al plan de backend, fases 1 a 13. Incluye usuarios, mundo, personaje, exploración, combate, captura, equipo, inventario, curación, compras, progreso, historia e integración con clima real.
 
-## Puesta en marcha
-```bash
-git clone <url-del-repositorio>
-cd <carpeta>
-copy .env.example .env     # solo la primera vez
-docker compose up --build  # solo la primera vez
+El frontend incluye el inicio de sesión real en `/login` y la primera vista del juego en `/zona`. El formulario consume la API, guarda el JWT y redirige a Zona. La arquitectura y el estado de cada fase están en [ARQUITECTURA.md](ARQUITECTURA.md).
+
+## Ejecutar con Docker
+
+Requiere Docker Desktop iniciado y Git. Desde la raíz del repositorio:
+
+```powershell
+# Solo si todavía no existe .env:
+Copy-Item .env.example .env
+
+docker compose up --build
 ```
 
-- Frontend: http://localhost:5173
-- API: http://localhost:3000/api/salud
+Si `.env` ya existe, conserva su contenido. `JWT_SECRET` debe contener al menos 32 caracteres; las variables nuevas de configuración tienen los valores predeterminados de `.env.example`.
 
-## Comandos útiles
-```bash
-docker compose up
+- Frontend existente: http://localhost:5173
+- Inicio de sesión: http://localhost:5173/login
+- Vista principal del juego: http://localhost:5173/zona
+- Diagnóstico: http://localhost:3000/api/salud
+- Recursos del juego: http://localhost:3000/api/v1
+
+El backend usa `predev` para ejecutar migraciones y semillas pendientes antes de abrir el servidor. PostgreSQL conserva los datos en `pgdata`. El esquema ya no se crea desde los SQL de `backend/db/`; esos archivos solo remiten a `backend/src/database/`.
+
+Antes de iniciar, el contenedor comprueba una huella de `package.json`, `package-lock.json` y la plataforma de Node. Si el volumen de `node_modules` conserva otra instalación, ejecuta `npm ci` y actualiza la huella. Los arranques siguientes reutilizan esa instalación mientras coincida. Después de cambiar dependencias o el Dockerfile, ejecuta `docker compose up -d --build backend` para reconstruir y recrear el backend conservando la base de datos.
+
+```powershell
 docker compose logs -f backend
-docker compose down        # detener
-docker compose down -v     # detener y borrar la base de datos
+docker compose down
 ```
 
-Los `.sql` de `backend/db/` se ejecutan solo la primera vez que se crea la base.
+Para aplicar cambios de esquema o datos en un contenedor activo:
+
+```powershell
+docker compose exec backend npm run db:migrar
+docker compose exec backend npm run db:sembrar
+```
+
+`db:revertir` revierte únicamente la última migración y elimina sus tablas. Úsalo sobre una base de desarrollo preparada para esa operación. Para reiniciar completamente los datos de desarrollo, `docker compose down -v` elimina el volumen de esa instancia; el siguiente `docker compose up --build` crea la base otra vez.
+
+## Ejecutar el backend con Node
+
+Usa Node 24, instala con `npm ci` desde `backend/` y proporciona las variables de entorno. El objeto de configuración solo se construye en `src/config/entorno.js`. Para una base PostgreSQL local de desarrollo que coincida con los datos de ejemplo, se puede cargar la plantilla sin modificar tu `.env`:
+
+```powershell
+cd backend
+npm ci
+node --env-file=../.env.example src/database/migrar.js migraciones
+node --env-file=../.env.example src/database/migrar.js semillas
+node --env-file=../.env.example src/server.js
+```
+
+La plantilla contiene credenciales de ejemplo. Para otra base, exporta `DATABASE_URL` y `JWT_SECRET` en el entorno o utiliza tu propio archivo de variables no versionado. `npm start` inicia el servidor con el entorno disponible; las migraciones no se ejecutan implícitamente con ese comando.
+
+## Contratos y reglas
+
+Los recursos del juego responden `{ "ok": true, "datos": ... }`. Los errores responden `{ "ok": false, "mensaje": "...", "codigo": "..." }`; la validación puede incluir `detalles` por campo. Los códigos HTTP usados son 400, 401, 403, 404, 409, 413, 422 y 500. `GET /api/salud` conserva exclusivamente `{ ok, db }` con 200 o 500.
+
+Después de `POST /api/v1/sesiones`, envía `Authorization: Bearer <token>`. El personaje se obtiene del usuario autenticado; las rutas no reciben `usuarioId` ni `personajeId`. Las acciones sobre criaturas y encuentros comprueban pertenencia. Los cuerpos rechazan campos adicionales.
+
+- Un usuario tiene un personaje. Empieza en Aldea Lumyr, con 200 esquirlas, una criatura inicial al nivel 5, cinco Sellos Rúnicos y tres Esencias de Sanación.
+- El equipo tiene de una a seis criaturas; las capturas adicionales van al depósito. Se reorganiza en zonas con curación. Las posiciones ocupadas se intercambian dentro de una transacción.
+- Cada ataque, captura, curación o huida envía el `turno` actual. Un turno repetido o un encuentro terminado produce 409. El servidor resuelve la acción y la respuesta de la criatura salvaje.
+- La derrota devuelve al Custodio a su punto de reaparición, conserva las criaturas y deja al menos 25 de vitalidad. El santuario restaura gratis la vitalidad y todas las criaturas, incluidas las del depósito.
+- Las operaciones del mismo personaje bloquean su fila y confirman todos sus cambios juntos. Si falla una captura, compra o registro de progreso, se revierte la operación.
+- El clima modifica los pesos de aparición. Se almacena durante 30 minutos; si Open-Meteo falla se usa un clima neutro y la exploración continúa.
+
+Los datos iniciales son los del plan: **8 objetos, 28 especies, 10 zonas, 18 conexiones dirigidas y 7 fragmentos de lore**. Los valores de las fórmulas se encuentran en `services/reglas/` y los catálogos en `database/datosSemilla.js`.
+
+## API disponible
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| `POST` | `/api/v1/usuarios` | Pública |
+| `POST` | `/api/v1/sesiones` | Pública |
+| `GET` | `/api/v1/especies` | Pública |
+| `GET` | `/api/v1/especies/:codigo` | Pública |
+| `GET` | `/api/v1/objetos` | Pública |
+| `POST` | `/api/v1/personajes` | JWT |
+| `GET` | `/api/v1/personajes/actual` | JWT |
+| `GET` | `/api/v1/personajes/actual/ubicacion` | JWT |
+| `PUT` | `/api/v1/personajes/actual/ubicacion` | JWT |
+| `PUT` | `/api/v1/personajes/actual/punto-reaparicion` | JWT |
+| `GET` | `/api/v1/personajes/actual/inventario` | JWT |
+| `GET` | `/api/v1/personajes/actual/historial` | JWT |
+| `GET` | `/api/v1/personajes/actual/fragmentos` | JWT |
+| `GET` | `/api/v1/zonas` | JWT |
+| `POST` | `/api/v1/exploraciones` | JWT |
+| `GET` | `/api/v1/encuentros/activo` | JWT |
+| `POST` | `/api/v1/encuentros/:id/ataques` | JWT |
+| `POST` | `/api/v1/encuentros/:id/capturas` | JWT |
+| `POST` | `/api/v1/encuentros/:id/curaciones` | JWT |
+| `POST` | `/api/v1/encuentros/:id/huidas` | JWT |
+| `GET` | `/api/v1/criaturas` | JWT |
+| `GET` | `/api/v1/criaturas/:id` | JWT |
+| `PUT` | `/api/v1/criaturas/:id` | JWT |
+| `POST` | `/api/v1/criaturas/:id/curaciones` | JWT |
+| `DELETE` | `/api/v1/criaturas/:id` | JWT |
+| `POST` | `/api/v1/curaciones` | JWT |
+| `POST` | `/api/v1/compras` | JWT |
+| `GET` | `/api/v1/clima` | JWT |
+| `GET` | `/api/salud` | Pública |
+
+Filtros admitidos: especies (`elemento`, `rareza`, `inicial`), objetos (`tipo`, `enVenta`), criaturas (`ubicacion`), inventario (`tipo`) e historial (`tipo`, `pagina`, `limite`). Las consultas booleanas usan `true` o `false`; el historial admite de 1 a 50 registros por página, diez por defecto.
+
+## Postman y recorrido manual
+
+Importa [backend/docs/Vaelthyra.postman_collection.json](backend/docs/Vaelthyra.postman_collection.json), formato Postman v2.1. Contiene 37 solicitudes organizadas en 13 carpetas. Las variables `baseUrl`, `email`, `password`, `nombre` y `especieInicial` tienen ejemplos editables. `POST /sesiones` guarda automáticamente `token`. Explorar, consultar el encuentro y actuar actualizan `encuentroId` y `turno`. Listar criaturas guarda la primera en `criaturaId`.
+
+Ejecuta este recorrido por solicitudes; la colección completa contiene acciones alternativas que requieren distintos estados del juego:
+
+1. **Usuarios → Registrar usuario**, luego **Sesiones → Iniciar sesión y guardar token**. Si ya se registró ese correo, inicia sesión sin volver a registrarlo.
+2. **Personajes → Crear Custodio** con una inicial: `ASCUALAR`, `TERROZ`, `MAREJIL` o `BRISALIN`.
+3. **Criaturas → Listar criaturas** y **Personajes → Consultar ubicación y acciones**.
+4. Con `zonaDestino=SENDERO_SUSURROS`, ejecuta **Personajes → Viajar a zona conectada**.
+5. Ejecuta **Exploraciones → Explorar** hasta obtener `CRIATURA`. Las respuestas `NADA` y `OBJETO` son resultados normales.
+6. Ejecuta **Encuentros → Atacar** y después **Intentar captura**. Usa siempre el turno actualizado por los scripts. Una captura fallida permite actuar otra vez si el encuentro sigue activo. Si vence o cae una criatura, consulta el estado antes de repetir acciones.
+7. Consulta tus criaturas e inventario. Al terminar el encuentro, cambia `zonaDestino` a `ALDEA_LUMYR` y regresa por la ruta conectada.
+8. Ejecuta **Curaciones → Curar todas las criaturas en santuario**.
+9. Consulta historial y fragmentos para observar el progreso persistido.
+
+Liberar una criatura es una operación independiente de demostración. La API impide liberar la última del equipo o hacerlo durante un encuentro.
+
+También puedes iniciar sesión desde `/login` con un usuario ya registrado. El frontend consume `POST /api/v1/sesiones`, guarda el token en `localStorage` como `vaelthyra.token` y redirige automáticamente a `/zona`; no necesitas copiar el JWT desde Postman. Una respuesta 401 elimina el token rechazado, sin borrar una sesión nueva creada mientras esa petición estaba en curso. Si todavía no existe un personaje para la cuenta, Zona muestra «Aún no eres Custodio»; su creación sigue disponible mediante la API y Postman. El login no crea usuarios ni elige una criatura inicial automáticamente.
+
+## Pruebas y auditoría
+
+Desde `backend/`:
+
+```powershell
+npm test
+npm run test:integracion
+npm audit --audit-level=high
+```
+
+- `npm test`: 23 pruebas de reglas, infraestructura y cliente de clima. No requiere PostgreSQL ni Docker. La prueba de integración aparece omitida deliberadamente en este comando.
+- `npm run test:integracion`: crea su propio PostgreSQL 16 temporal en Docker, ejecuta 15 escenarios de integración y elimina únicamente ese contenedor al terminar. No utiliza las credenciales del proyecto ni modifica `pgdata`.
+- La integración comprueba migraciones y semillas idempotentes, reversión, sesiones, filtros, personaje, ubicación, exploración, turnos simultáneos, capturas, equipo, objetos clave, curación, derrota, rangos y los siete fragmentos de lore. Provoca fallos de persistencia para verificar rollback; los errores 500 que aparecen en esos casos son intencionales.
+- Se comprobó también la consulta real a Open-Meteo y la construcción y el arranque del contenedor del backend.
+- El login y Zona se comprobaron en Chrome con una API y PostgreSQL aislados: acceso válido, JWT persistente al recargar, credenciales incorrectas, errores de conexión, token vencido y cuenta sin personaje. La prueba del frontend no agregó usuarios a la base del proyecto.
+
+La auditoría final no reporta vulnerabilidades altas ni críticas. Reporta cuatro moderadas en las cadenas `nodemon`/`minimatch` y `sequelize`/`uuid`. No se aplicaron las reversiones de versión mayor sugeridas por `npm audit fix --force`.
+
+La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. Las siguientes vistas del juego (creación del Custodio, encuentro, equipo, tienda e historial) y el despliegue de producción siguen pendientes.

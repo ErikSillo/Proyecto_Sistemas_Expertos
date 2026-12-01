@@ -1,0 +1,487 @@
+/* Vista Zona · Identidad visual de la Orden de los Ángeles Azules.
+   Grid para el esqueleto de la página (2D) y Flexbox para alinear dentro de cada tarjeta (1D). */
+
+.zona {
+  --fondo: #0a1430;
+  --tarjeta: #111d40;
+  --tarjeta-borde: #24366b;
+  --texto: #e8eeff;
+  --texto-tenue: #9fb0d9;
+  --azul: #5b9dff;
+  --azul-intenso: #2f6fe4;
+  --peligro: #ff8a80;
+  --ascua: #ff8a4c;
+  --raiz: #a3c86b;
+  --corriente: #4dd0e1;
+  --vendaval: #c3cbe6;
+  --velo: #8fb4ff;
+
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100vh;
+  padding: 1.25rem;
+  color: var(--texto);
+  background:
+    radial-gradient(ellipse at top, rgba(91, 157, 255, 0.16), transparent 60%),
+    var(--fondo);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  text-align: left;
+
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'custodio'
+    'principal'
+    'lateral';
+  align-content: start;
+}
+
+.zona *,
+.zona *::before,
+.zona *::after {
+  box-sizing: inherit;
+}
+
+/* Doble clase para ganarle a la cuadrícula de dos columnas del media query */
+.zona.zona--centrada {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: none;
+  align-content: center;
+  justify-items: center;
+}
+
+.zona h1,
+.zona h2,
+.zona h3,
+.zona p {
+  margin: 0;
+  color: inherit;
+  letter-spacing: normal;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Tarjetas y botones (base reutilizable) ---------- */
+
+.tarjeta {
+  background: var(--tarjeta);
+  border: 1px solid var(--tarjeta-borde);
+  border-radius: 14px;
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.tarjeta__titulo {
+  font-family: Georgia, Cambria, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--texto);
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: 10px;
+  border: 1px solid var(--tarjeta-borde);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--texto);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.boton:hover:not(:disabled) {
+  border-color: var(--azul);
+  background: rgba(91, 157, 255, 0.12);
+}
+
+.boton:focus-visible,
+.enlace:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
+}
+
+.boton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.boton--primario {
+  background: linear-gradient(180deg, var(--azul), var(--azul-intenso));
+  border-color: transparent;
+  color: #fff;
+}
+
+.boton--primario:hover:not(:disabled) {
+  background: linear-gradient(180deg, #74adff, var(--azul));
+}
+
+.boton--sutil {
+  border-color: transparent;
+  color: var(--texto-tenue);
+}
+
+.boton--pequeno {
+  min-height: 2rem;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--tarjeta-borde);
+  font-size: 0.75rem;
+  color: var(--texto-tenue);
+}
+
+.etiqueta--azul {
+  border-color: rgba(91, 157, 255, 0.5);
+  color: var(--azul);
+}
+
+.enlace {
+  color: var(--azul);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.enlace:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Encabezado del Custodio ---------- */
+
+.custodio {
+  grid-area: custodio;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: 0.9rem 1.25rem;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(47, 111, 228, 0.22), rgba(17, 29, 64, 0.9));
+  border: 1px solid var(--tarjeta-borde);
+}
+
+.custodio__identidad {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.custodio__runa {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: rgba(91, 157, 255, 0.18);
+  color: var(--azul);
+  font-size: 1.2rem;
+  box-shadow: 0 0 18px rgba(91, 157, 255, 0.35);
+}
+
+.custodio__nombre {
+  font-family: Georgia, Cambria, serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.custodio__rango {
+  font-size: 0.8rem;
+  color: var(--azul);
+}
+
+.custodio__barras {
+  flex: 1 1 260px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.custodio__esquirlas {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #b9d3ff;
+}
+
+/* ---------- Contenido principal ---------- */
+
+.zona__principal {
+  grid-area: principal;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.zona__lateral {
+  grid-area: lateral;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.lugar {
+  padding: 1.4rem 1.5rem;
+  background:
+    linear-gradient(135deg, rgba(91, 157, 255, 0.12), transparent 55%),
+    var(--tarjeta);
+}
+
+.lugar__tipo {
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--azul);
+}
+
+.lugar__nombre {
+  font-family: Georgia, Cambria, serif;
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.lugar__descripcion {
+  color: var(--texto-tenue);
+  max-width: 60ch;
+}
+
+.lugar__servicios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aviso-encuentro {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-color: rgba(255, 138, 76, 0.6);
+  background: rgba(255, 138, 76, 0.08);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.acciones__nota {
+  font-size: 0.85rem;
+  color: var(--texto-tenue);
+}
+
+.aviso {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 138, 128, 0.5);
+  background: rgba(255, 138, 128, 0.08);
+  color: var(--peligro);
+  font-size: 0.9rem;
+}
+
+.resultado__vacio {
+  color: var(--texto-tenue);
+  font-style: italic;
+}
+
+.resultado__contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.eventos {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.eventos li::marker {
+  color: var(--azul);
+}
+
+.hallazgo {
+  align-self: flex-start;
+  padding: 0.4rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(91, 157, 255, 0.12);
+  color: #b9d3ff;
+  font-weight: 600;
+}
+
+/* Tarjeta de criatura salvaje: el color del borde depende del elemento */
+.criatura {
+  --color-elemento: var(--velo);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  max-width: 360px;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid var(--color-elemento);
+  border-left-width: 4px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.criatura--ascua { --color-elemento: var(--ascua); }
+.criatura--raiz { --color-elemento: var(--raiz); }
+.criatura--corriente { --color-elemento: var(--corriente); }
+.criatura--vendaval { --color-elemento: var(--vendaval); }
+.criatura--velo { --color-elemento: var(--velo); }
+
+.criatura__cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.criatura__nombre {
+  font-family: Georgia, Cambria, serif;
+  font-size: 1.3rem;
+}
+
+.criatura__nivel {
+  color: var(--texto-tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.criatura__etiquetas {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.etiqueta--elemento {
+  border-color: var(--color-elemento);
+  color: var(--color-elemento);
+}
+
+.criatura .boton {
+  align-self: flex-start;
+}
+
+/* ---------- Lateral: caminos y crónica ---------- */
+
+.caminos,
+.cronica {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.camino {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+}
+
+.camino:hover {
+  border-color: var(--tarjeta-borde);
+}
+
+.camino__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.camino__nombre {
+  font-weight: 600;
+}
+
+.camino__tipo {
+  font-size: 0.75rem;
+  color: var(--texto-tenue);
+}
+
+.camino__motivo {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  color: #ffb38a;
+}
+
+.camino--bloqueado .camino__nombre {
+  color: var(--texto-tenue);
+}
+
+.camino__candado {
+  color: var(--texto-tenue);
+  font-size: 1.1rem;
+}
+
+.cronica__registro {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.85rem;
+}
+
+.cronica__registro time {
+  flex-shrink: 0;
+  color: var(--texto-tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Estados de carga y error ---------- */
+
+.zona__cargando {
+  color: var(--texto-tenue);
+  font-style: italic;
+}
+
+.pantalla-error {
+  max-width: 420px;
+  align-items: flex-start;
+}
+
+/* ---------- Responsive: a partir de 900px, dos columnas ---------- */
+
+@media (min-width: 900px) {
+  .zona {
+    padding: 2rem max(2rem, calc((100% - 1320px) / 2));
+    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    grid-template-areas:
+      'custodio custodio'
+      'principal lateral';
+  }
+}

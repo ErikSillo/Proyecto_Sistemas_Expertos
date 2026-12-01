@@ -24,6 +24,11 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRA: ${JWT_EXPIRA:-2h}
+      LOG_NIVEL: ${LOG_NIVEL:-INFO}
+      CORS_ORIGEN: ${CORS_ORIGEN:-http://localhost:5173}
+      CLIMA_LATITUD: ${CLIMA_LATITUD:-14.0723}
+      CLIMA_LONGITUD: ${CLIMA_LONGITUD:--87.1921}
     volumes:
       - ./backend:/app
       - /app/node_modules

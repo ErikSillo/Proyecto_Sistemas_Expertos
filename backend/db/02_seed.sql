@@ -1,0 +1,1 @@
+-- Los datos iniciales se administran con las semillas de backend/src/database/.
