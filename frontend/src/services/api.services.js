@@ -44,7 +44,10 @@ export async function solicitar(ruta, { metodo = 'GET', cuerpo } = {}) {
   }
 
   // Una petición antigua no debe borrar un token renovado por otro inicio de sesión.
-  if (respuesta.status === 401 && token && obtenerToken() === token) borrarToken();
+  if (respuesta.status === 401 && token && obtenerToken() === token) {
+    borrarToken();
+    window.dispatchEvent(new Event('vaelthyra:sesion-expirada'));
+  }
 
   const esExitosa = respuesta.ok && json?.ok === true;
   if (!esExitosa) {

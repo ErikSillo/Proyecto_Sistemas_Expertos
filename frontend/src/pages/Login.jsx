@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { iniciarSesion } from '../services/auth.services.js'
 import { validarLogin } from '../validations/auth.validation.js'
 
@@ -23,8 +23,8 @@ export default function Login() {
 
     setEnviando(true)
     try {
-      await iniciarSesion({ email, password })
-      navegar('/zona', { replace: true })
+      const sesion = await iniciarSesion({ email, password })
+      navegar(sesion.tienePersonaje ? '/zona' : '/personaje/nuevo', { replace: true })
     } catch (errorSesion) {
       setError(errorSesion.message || 'No fue posible iniciar sesión. Intenta de nuevo.')
     } finally {
@@ -63,6 +63,6 @@ export default function Login() {
       </form>
 
       {error && <p className="login__error" role="alert">{error}</p>}
-    </section>
+    <p>¿No tienes cuenta? <Link to="/registro">Crear cuenta</Link></p></section>
   )
 }

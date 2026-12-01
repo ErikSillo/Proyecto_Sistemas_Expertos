@@ -1,0 +1,21 @@
+﻿import { solicitar } from './api.services.js'
+export const api = {
+  especies: (q = '') => solicitar(`/especies${q}`),
+  registrar: (cuerpo) => solicitar('/usuarios', { metodo: 'POST', cuerpo }),
+  crearPersonaje: (cuerpo) => solicitar('/personajes', { metodo: 'POST', cuerpo }),
+  personaje: () => solicitar('/personajes/actual'),
+  ubicacion: () => solicitar('/personajes/actual/ubicacion'),
+  inventario: () => solicitar('/personajes/actual/inventario'),
+  criaturas: () => solicitar('/criaturas'),
+  actualizar: (id, cuerpo) => solicitar(`/criaturas/${id}`, { metodo: 'PUT', cuerpo }),
+  liberar: (id) => solicitar(`/criaturas/${id}`, { metodo: 'DELETE' }),
+  curar: (id, objeto) => solicitar(`/criaturas/${id}/curaciones`, { metodo: 'POST', cuerpo: { objeto } }),
+  encuentro: () => solicitar('/encuentros/activo'),
+  actuar: (id, accion, cuerpo) => solicitar(`/encuentros/${id}/${accion}`, { metodo: 'POST', cuerpo }),
+  objetos: () => solicitar('/objetos?enVenta=true'),
+  comprar: (cuerpo) => solicitar('/compras', { metodo: 'POST', cuerpo }),
+  historial: (q) => solicitar(`/personajes/actual/historial?${q}`),
+  fragmentos: () => solicitar('/personajes/actual/fragmentos'),
+  zonas: () => solicitar('/zonas'),
+  clima: () => solicitar('/clima'),
+}
