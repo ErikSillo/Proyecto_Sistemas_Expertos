@@ -146,4 +146,4 @@ npm audit --audit-level=high
 
 La auditoría final no reporta vulnerabilidades altas ni críticas. Reporta cuatro moderadas en las cadenas `nodemon`/`minimatch` y `sequelize`/`uuid`. No se aplicaron las reversiones de versión mayor sugeridas por `npm audit fix --force`.
 
-La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. Las siguientes vistas del juego (creación del Custodio, encuentro, equipo, tienda e historial) y el despliegue de producción siguen pendientes.
+La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. Las siguientes vistas del juego (creación del Custodio, encuentro, equipo, tienda e historial) y el despliegue de producción siguen pendientes
