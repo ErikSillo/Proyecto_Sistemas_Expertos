@@ -751,6 +751,57 @@
           ]
         },
         {
+          "name": "Elegir criatura",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/encuentros/{{encuentroId}}/elecciones",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"turno\": {{turno}},\n  \"criaturaId\": {{criaturaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => pm.response.to.be.json);",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const encuentro = pm.response.json().datos.encuentro;",
+                  "  if (encuentro) {",
+                  "    pm.collectionVariables.set(\"encuentroId\", encuentro.id);",
+                  "    pm.collectionVariables.set(\"turno\", encuentro.turno);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Atacar",
           "request": {
             "method": "POST",
@@ -761,6 +812,108 @@
               }
             ],
             "url": "{{baseUrl}}/encuentros/{{encuentroId}}/ataques",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"turno\": {{turno}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => pm.response.to.be.json);",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const encuentro = pm.response.json().datos.encuentro;",
+                  "  if (encuentro) {",
+                  "    pm.collectionVariables.set(\"encuentroId\", encuentro.id);",
+                  "    pm.collectionVariables.set(\"turno\", encuentro.turno);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Defender",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/encuentros/{{encuentroId}}/defensas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"turno\": {{turno}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Respuesta JSON\", () => pm.response.to.be.json);",
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const encuentro = pm.response.json().datos.encuentro;",
+                  "  if (encuentro) {",
+                  "    pm.collectionVariables.set(\"encuentroId\", encuentro.id);",
+                  "    pm.collectionVariables.set(\"turno\", encuentro.turno);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cerrar victoria",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/encuentros/{{encuentroId}}/cierres",
             "auth": {
               "type": "bearer",
               "bearer": [

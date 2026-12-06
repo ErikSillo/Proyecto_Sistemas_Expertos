@@ -1,3 +1,4 @@
+import { Op } from 'sequelize'
 import { sequelize, Personaje, Criatura, Especie, Encuentro, Objeto, Inventario } from '../models/index.js'
 import { ErrorAplicacion } from '../utils/ErrorAplicacion.js'
 
@@ -25,6 +26,14 @@ export function obtenerEquipo(personaje, transaction) {
         where: { personajeId: personaje.id, ubicacion: 'EQUIPO' },
         include: [{ model: Especie, as: 'especie' }], order: [['posicion', 'ASC']], transaction
     })
+}
+
+export async function puedeExplorar(personaje, transaction) {
+    if (personaje.vitalidad <= 0) return false
+    const disponible = await Criatura.findOne({
+        attributes: ['id'], where: { personajeId: personaje.id, hpActual: { [Op.gt]: 0 } }, transaction
+    })
+    return Boolean(disponible)
 }
 
 export async function agregarObjeto(personaje, objetoId, cantidad, transaction) {

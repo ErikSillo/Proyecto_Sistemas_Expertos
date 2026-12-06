@@ -1,6 +1,5 @@
 import { Aparicion, ZonaObjeto, Especie, Objeto, Zona, Encuentro, LegendarioResuelto, Inventario } from '../models/index.js'
-import { conPersonaje, sinEncuentro, obtenerEquipo, agregarObjeto } from './contexto.services.js'
-import { criaturaActiva } from './reglas/combate.reglas.js'
+import { conPersonaje, sinEncuentro, agregarObjeto, puedeExplorar } from './contexto.services.js'
 import { elegirEvento, modificarPesosPorClima } from './reglas/exploracion.reglas.js'
 import { aleatorio, elegirPonderado } from './reglas/aleatorio.js'
 import { calcularEstadisticas } from './reglas/estadisticas.reglas.js'
@@ -17,8 +16,8 @@ export async function explorar(usuarioId, rng = aleatorio) {
         await sinEncuentro(personaje, transaction)
         const zona = await Zona.findByPk(personaje.zonaActualId, { transaction })
         if (!zona.explorable) throw new ErrorAplicacion('REGLA', 'No puedes explorar en esta zona')
-        if (personaje.vitalidad <= 0 || !criaturaActiva(await obtenerEquipo(personaje, transaction))) {
-            throw new ErrorAplicacion('REGLA', 'Necesitas vitalidad y una criatura del equipo con HP para explorar')
+        if (!await puedeExplorar(personaje, transaction)) {
+            throw new ErrorAplicacion('REGLA', 'Necesitas vitalidad y una criatura con HP para explorar')
         }
         const tipo = elegirEvento(zona, rng)
         let resultado = { resultado: 'NADA', eventos: ['El sendero está en calma. No encuentras nada.'] }

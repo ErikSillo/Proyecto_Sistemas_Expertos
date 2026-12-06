@@ -14,9 +14,13 @@ export function progresarCriatura(criatura, especie, ganada) {
         experiencia -= nivel * EXPERIENCIA_POR_NIVEL_CRIATURA
         nivel += 1
     }
+    return { ...estadisticasAlNivel(criatura, especie, nivel), experiencia }
+}
+
+export function estadisticasAlNivel(criatura, especie, nivel) {
     const estadisticas = calcularEstadisticas(especie, nivel)
     return {
-        nivel, experiencia, ...estadisticas,
+        nivel, ...estadisticas,
         hpActual: Math.min(estadisticas.hpMax, criatura.hpActual + estadisticas.hpMax - criatura.hpMax)
     }
 }

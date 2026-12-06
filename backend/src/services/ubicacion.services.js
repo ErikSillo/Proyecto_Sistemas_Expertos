@@ -1,7 +1,6 @@
 import { Zona, Objeto, Encuentro, ConexionZona, ZonaDesbloqueada } from '../models/index.js'
-import { conPersonaje, obtenerPersonaje, sinEncuentro, obtenerEquipo } from './contexto.services.js'
+import { conPersonaje, obtenerPersonaje, sinEncuentro, puedeExplorar } from './contexto.services.js'
 import { cumpleRequisito } from './reglas/progreso.reglas.js'
-import { criaturaActiva } from './reglas/combate.reglas.js'
 import { estadoProgreso, evaluarFragmentos } from './progreso.services.js'
 import { registrar } from './historial.services.js'
 import { ErrorAplicacion } from '../utils/ErrorAplicacion.js'
@@ -11,8 +10,15 @@ const requisito = [{ model: Objeto, as: 'requisitoObjeto' }]
 export async function listarZonas(usuarioId) {
     const personaje = await obtenerPersonaje(usuarioId)
     const estado = await estadoProgreso(personaje)
-    const zonas = await Zona.findAll({ include: requisito, order: [['id', 'ASC']] })
-    return zonas.map((zona) => ({ zona, ...cumpleRequisito(zona, estado) }))
+    const [zonas, conexiones] = await Promise.all([
+        Zona.findAll({ include: requisito, order: [['id', 'ASC']] }),
+        ConexionZona.findAll({ attributes: ['origenId', 'destinoId'], raw: true })
+    ])
+    const codigos = new Map(zonas.map(zona => [zona.id, zona.codigo]))
+    return {
+        filas: zonas.map(zona => ({ zona, ...cumpleRequisito(zona, estado) })),
+        caminos: conexiones.map(({ origenId, destinoId }) => [codigos.get(origenId), codigos.get(destinoId)])
+    }
 }
 
 export async function contextoUbicacion(personaje, transaction) {
@@ -20,12 +26,11 @@ export async function contextoUbicacion(personaje, transaction) {
     const destinos = await zona.getDestinos({ include: requisito, joinTableAttributes: [], order: [['id', 'ASC']], transaction })
     const estado = await estadoProgreso(personaje, transaction)
     const activo = await Encuentro.findOne({ where: { personajeId: personaje.id, estado: 'ACTIVO' }, transaction })
-    const equipo = await obtenerEquipo(personaje, transaction)
     return {
         zona, destinos: destinos.map((destino) => ({ zona: destino, ...cumpleRequisito(destino, estado) })),
         encuentroActivoId: activo?.id ?? null,
         acciones: {
-            explorar: zona.explorable && !activo && personaje.vitalidad > 0 && Boolean(criaturaActiva(equipo)),
+            explorar: zona.explorable && !activo && await puedeExplorar(personaje, transaction),
             curar: zona.tieneCuracion && !activo,
             comprar: zona.tieneTienda && !activo,
             guardar: zona.esSantuario

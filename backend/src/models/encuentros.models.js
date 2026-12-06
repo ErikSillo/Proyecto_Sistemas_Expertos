@@ -6,6 +6,7 @@ export const Encuentro = sequelize.define("encuentros", {
     personajeId: { type: DataTypes.INTEGER, allowNull: false },
     zonaId: { type: DataTypes.INTEGER, allowNull: false },
     especieId: { type: DataTypes.INTEGER, allowNull: false },
+    criaturaElegidaId: { type: DataTypes.INTEGER },
     nivel: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1 } },
     hpMax: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1 } },
     hpActual: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 0 } },

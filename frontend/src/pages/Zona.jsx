@@ -1,12 +1,16 @@
-// Vista de referencia: Zona actual del Custodio.
+﻿// Vista de referencia: Zona actual del Custodio.
 // Patrón a seguir en las demás páginas:
 //   1. La página solo maneja estado visual y eventos.
 //   2. Los datos llegan por servicios (services/zona.services.js), nunca con fetch directo.
 //   3. Las reglas (qué se puede explorar, a dónde se puede viajar) las decide el backend;
 //      la página solo muestra lo que la API indica en `acciones` y `destinos`.
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { MAPAS_GRAFICOS } from '../juego/puntosMapa.js';
 import BarraProgreso from '../components/BarraProgreso.jsx';
+import EstadisticasCriatura from '../components/EstadisticasCriatura.jsx';
+import Minimapa from '../components/Minimapa.jsx';
+const AldeaGrafica = lazy(() => import('../components/AldeaGrafica.jsx'));
 import {
   curarEnSantuario,
   explorarZona,
@@ -36,7 +40,7 @@ const NOMBRE_RAREZA = {
 
 const cargarVista = () => Promise.all([obtenerPersonaje(), obtenerUbicacion(), obtenerCronica()]);
 
-export default function Zona() {
+export default function Zona({ pausado = false, revision = '' }) {
   const navegar = useNavigate();
 
   const [estado, setEstado] = useState('cargando'); // 'cargando' | 'listo' | 'error'
@@ -73,7 +77,7 @@ export default function Zona() {
     return () => {
       vigente = false;
     };
-  }, [intentos]);
+  }, [intentos, revision]);
 
   const reintentarCarga = () => {
     setEstado('cargando');
@@ -82,11 +86,12 @@ export default function Zona() {
   };
 
   // Ejecuta una acción del juego, muestra sus eventos y refresca la vista con los datos del servidor.
-  const ejecutarAccion = async (nombreAccion, operacion) => {
+  const ejecutarAccion = async (nombreAccion, operacion, alConfirmar) => {
     setAccionEnCurso(nombreAccion);
     setAvisoAccion(null);
     try {
       const datos = await operacion();
+      alConfirmar?.();
       const vistaActualizada = await cargarVista();
       // Ambos cambios se aplican juntos para que el resultado y la zona nunca se vean desfasados.
       setUltimoResultado({ accion: nombreAccion, ...datos });
@@ -121,11 +126,38 @@ export default function Zona() {
   const equipoDebilitado = zona.explorable && !acciones.explorar && !encuentroActivoId;
   const mostrarAvisoEncuentro = encuentroActivoId && ultimoResultado?.resultado !== 'CRIATURA';
 
+  const mapa = MAPAS_GRAFICOS[zona.codigo];
+  if (mapa) {
+    return <>
+      <Suspense fallback={<div className="zona zona--centrada" role="status">Preparando el mapa…</div>}>
+      <AldeaGrafica
+        key={`${personaje.id}:${zona.codigo}`}
+        mapa={mapa}
+        personaje={personaje}
+        pausado={pausado}
+        zona={zona}
+        destinos={destinos}
+        acciones={{ ...acciones, guardar: acciones.guardar && !esPuntoReaparicion }}
+        encuentroActivo={Boolean(encuentroActivoId)}
+        ocupado={hayAccionEnCurso}
+        aviso={avisoAccion}
+        eventos={ultimoResultado?.eventos}
+        alCurar={() => ejecutarAccion('curar', curarEnSantuario)}
+        alGuardar={() => ejecutarAccion('guardar', fijarPuntoReaparicion)}
+        alMercado={() => navegar('/tienda')}
+        alViajar={(codigo) => ejecutarAccion('viajar', () => viajarA(codigo))}
+        alExplorar={(alConfirmar) => ejecutarAccion('explorar', explorarZona, alConfirmar)}
+      />
+      </Suspense>
+    </>;
+  }
+
   return (
     <div className="zona">
+      <Minimapa key={zona.codigo} zona={zona} destinos={destinos} />
       <header className="custodio">
         <div className="custodio__identidad">
-          <span className="custodio__runa" aria-hidden="true">✦</span>
+          <span className="custodio__runa" aria-hidden="true">●</span>
           <div>
             <p className="custodio__nombre">{personaje.nombre}</p>
             <p className="custodio__rango">
@@ -307,6 +339,7 @@ function ResultadoAccion({ resultado, onIrAlEncuentro }) {
             maximo={encuentro.salvaje.hpMax}
             compacta
           />
+          <EstadisticasCriatura ataque={encuentro.salvaje.ataque} defensa={encuentro.salvaje.defensa} />
           <button type="button" className="boton boton--primario" onClick={onIrAlEncuentro}>
             Ir al encuentro
           </button>
@@ -315,7 +348,7 @@ function ResultadoAccion({ resultado, onIrAlEncuentro }) {
 
       {resultado.resultado === 'OBJETO' && objeto && (
         <p className="hallazgo">
-          <span aria-hidden="true">✧</span> +{objeto.cantidad} {objeto.nombre}
+          +{objeto.cantidad} {objeto.nombre}
         </p>
       )}
     </div>
@@ -366,3 +399,4 @@ function textoSinResultado(zona, encuentroActivoId) {
 function formatearHora(fechaIso) {
   return new Date(fechaIso).toLocaleTimeString('es-HN', { hour: '2-digit', minute: '2-digit' });
 }
+

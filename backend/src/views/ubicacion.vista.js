@@ -1,5 +1,8 @@
 export const zonaResumen = (zona) => ({ codigo: zona.codigo, nombre: zona.nombre, tipo: zona.tipo })
-export const zonasVista = (filas) => ({ zonas: filas.map(({ zona, cumple }) => ({ ...zonaResumen(zona), desbloqueada: cumple })) })
+export const zonasVista = ({ filas, caminos }) => ({
+    zonas: filas.map(({ zona, cumple }) => ({ ...zonaResumen(zona), desbloqueada: cumple })),
+    caminos
+})
 
 export const ubicacionVista = ({ zona, destinos, acciones, encuentroActivoId }) => ({
     zona: {

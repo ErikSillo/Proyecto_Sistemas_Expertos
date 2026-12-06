@@ -41,7 +41,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
             await personaje.reload()
             const estadisticas = calcularEstadisticas(especie, especie.nivelBase)
             return Encuentro.create({
-                personajeId: personaje.id, zonaId: personaje.zonaActualId, especieId: especie.id,
+                personajeId: personaje.id, zonaId: personaje.zonaActualId, especieId: especie.id, criaturaElegidaId: inicial.id,
                 nivel: especie.nivelBase, ...estadisticas, hpActual: estadisticas.hpMax, ...cambios
             })
         }
@@ -52,7 +52,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 await revertirUltima()
                 await ejecutarPendientes('migraciones')
                 const [registro] = await sequelize.query("SELECT nombre FROM migraciones_aplicadas WHERE nombre LIKE 'migraciones/%'")
-                assert.equal(registro.length, 7)
+                assert.equal(registro.length, 9)
             })
             await t.test('fase 3: semillas idempotentes y asociaciones de zonas', async () => {
                 await ejecutarPendientes('semillas')
@@ -141,6 +141,17 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 await api(`/encuentros/${encuentro.id}/ataques`, { metodo: 'POST', token: tokenB, estado: 404, body: { turno: 1 } })
             })
             await t.test('fase 9: dos peticiones del mismo turno producen una acción y un conflicto', async () => {
+                const ruta = `/encuentros/${encuentro.id}`
+                assert.equal((await api('/encuentros/activo')).encuentro.necesitaElegir, true)
+                await api(`${ruta}/ataques`, { metodo: 'POST', estado: 409, body: { turno: 1 } })
+                const ajena = (await api('/criaturas', { token: tokenB })).criaturas[0]
+                await api(`${ruta}/elecciones`, { metodo: 'POST', estado: 404, body: { turno: 1, criaturaId: ajena.id } })
+                const elegido = await api(`${ruta}/elecciones`, { metodo: 'POST', body: { turno: 1, criaturaId: inicial.id } })
+                assert.equal(elegido.encuentro.criaturaActiva.id, inicial.id)
+                assert.equal(elegido.encuentro.criaturaActiva.ataque, inicial.ataque)
+                assert.equal(elegido.encuentro.criaturaActiva.defensa, inicial.defensa)
+                assert.ok(elegido.encuentro.salvaje.ataque > 0 && elegido.encuentro.salvaje.defensa > 0)
+                await api(`${ruta}/elecciones`, { metodo: 'POST', estado: 409, body: { turno: 1, criaturaId: inicial.id } })
                 rng(0)
                 const actuar = () => fetch(`${base}/api/v1/encuentros/${encuentro.id}/ataques`, {
                     method: 'POST', headers: { Authorization: `Bearer ${tokenA}`, 'Content-Type': 'application/json' }, body: '{"turno":1}'
@@ -151,14 +162,23 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 assert.equal(actual.turno, 2)
                 assert.ok(actual.hpActual < encuentro.salvaje.hpActual)
             })
-            await t.test('fase 10: captura, consumo único y conservación del HP salvaje', async () => {
+            await t.test('fase 10: defensa y captura de un solo intento tras la victoria', async () => {
                 const antes = await Encuentro.findByPk(encuentro.id)
+                await api(`/encuentros/${encuentro.id}/capturas`, { metodo: 'POST', estado: 409, body: { turno: 2, objeto: 'SELLO_RUNICO' } })
+                rng(0.99)
+                const defensa = await api(`/encuentros/${encuentro.id}/defensas`, { metodo: 'POST', body: { turno: 2 } })
+                assert.deepEqual(defensa.acciones, { propia: 'DEFENSA', salvaje: 'DEFENSA', ataqueSalvaje: false })
+                await antes.update({ hpActual: 1 })
                 rng(0)
-                const captura = await api(`/encuentros/${encuentro.id}/capturas`, { metodo: 'POST', body: { turno: 2, objeto: 'SELLO_RUNICO' } })
+                const victoria = await api(`/encuentros/${encuentro.id}/ataques`, { metodo: 'POST', body: { turno: 3 } })
+                assert.equal(victoria.resultado, 'VICTORIA')
+                assert.equal(victoria.acciones.ataqueSalvaje, false)
+                assert.equal((await api('/encuentros/activo')).encuentro.puedeCapturar, true)
+                const captura = await api(`/encuentros/${encuentro.id}/capturas`, { metodo: 'POST', body: { turno: 4, objeto: 'SELLO_RUNICO' } })
                 assert.equal(captura.resultado, 'CAPTURADA')
                 const capturada = (await api('/criaturas')).criaturas.find((c) => c.id !== inicial.id)
-                assert.equal(capturada.hpActual, antes.hpActual)
-                await api(`/encuentros/${encuentro.id}/capturas`, { metodo: 'POST', estado: 409, body: { turno: 2, objeto: 'SELLO_RUNICO' } })
+                assert.equal(capturada.hpActual, 1)
+                await api(`/encuentros/${encuentro.id}/capturas`, { metodo: 'POST', estado: 409, body: { turno: 4, objeto: 'SELLO_RUNICO' } })
                 assert.ok((await api('/personajes/actual/fragmentos')).fragmentos.some((f) => f.codigo === 'RUNA_RESPONDE'))
             })
             await t.test('fase 11: compra concurrente sin saldo negativo y rollback ante un fallo de historial', async () => {
@@ -188,12 +208,39 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                     const stats = calcularEstadisticas(especie, 5)
                     await Criatura.create({ personajeId: personaje.id, especieId: especie.id, nivel: 5, ...stats, hpActual: stats.hpMax, ubicacion: 'EQUIPO', posicion })
                 }
-                const salvaje = await encuentroPreparado()
+                const salvaje = await encuentroPreparado('TERROZ', { hpActual: 0 })
                 rng(0)
                 await api(`/encuentros/${salvaje.id}/capturas`, { metodo: 'POST', body: { turno: 1, objeto: 'SELLO_RUNICO' } })
                 const deposito = (await api('/criaturas?ubicacion=DEPOSITO')).criaturas
                 assert.equal(deposito.length, 1)
                 assert.equal((await api('/criaturas?ubicacion=EQUIPO')).criaturas.length, 6)
+                const [original] = deposito
+                const guardada = await Criatura.findByPk(original.id)
+                await guardada.update({ experiencia: 13, apodo: 'Mi Terroz' })
+                const repetida = await encuentroPreparado('TERROZ', { hpActual: 0 })
+                rng(0)
+                const captura = await api(`/encuentros/${repetida.id}/capturas`, {
+                    metodo: 'POST', body: { turno: 1, objeto: 'SELLO_RUNICO' }
+                })
+                assert.equal(captura.resultado, 'CAPTURADA')
+                assert.match(captura.eventos.join(' '), new RegExp(`Mi Terroz.*nivel ${original.nivel + 1}`))
+                const { criaturas: mejoradas } = await api('/criaturas?ubicacion=DEPOSITO')
+                assert.equal(mejoradas.length, 1)
+                const [mejorada] = mejoradas
+                const especieTerroz = await Especie.findByPk(guardada.especieId)
+                const { hpMax, ataque, defensa } = calcularEstadisticas(especieTerroz, original.nivel + 1)
+                assert.deepEqual([mejorada.id, mejorada.nivel, mejorada.experiencia, mejorada.apodo, mejorada.hpMax, mejorada.ataque, mejorada.defensa],
+                    [original.id, original.nivel + 1, 13, 'Mi Terroz', hpMax, ataque, defensa])
+                await api(`/encuentros/${repetida.id}/capturas`, {
+                    metodo: 'POST', estado: 409, body: { turno: 1, objeto: 'SELLO_RUNICO' }
+                })
+                const seleccion = await encuentroPreparado('TERROZ', { criaturaElegidaId: null })
+                const elegida = await api(`/encuentros/${seleccion.id}/elecciones`, {
+                    metodo: 'POST', body: { turno: 1, criaturaId: deposito[0].id }
+                })
+                assert.equal(elegida.encuentro.criaturaActiva.id, deposito[0].id)
+                rng(0)
+                await api(`/encuentros/${seleccion.id}/huidas`, { metodo: 'POST', body: { turno: 1 } })
                 await api(`/criaturas/${inicial.id}`, { metodo: 'PUT', body: { apodo: '  Mi Ascua  ', posicion: 2 } })
                 const intercambiada = (await api(`/criaturas/${inicial.id}`)).criatura
                 assert.equal(intercambiada.apodo, 'Mi Ascua')
@@ -226,24 +273,33 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 await api('/compras', { metodo: 'POST', estado: 400, body: { objeto: 'SELLO_RUNICO', cantidad: 0 } })
                 assert.equal((await personaje.reload()).esquirlas, 400)
             })
-            await t.test('fase 9: curación en combate, huida fallida, derrota y reaparición sin perder criaturas', async () => {
+            await t.test('fase 9: curación, huida garantizada y reaparición sin perder criaturas', async () => {
                 await api('/curaciones', { metodo: 'POST', estado: 201 })
                 const activa = await Criatura.findOne({ where: { personajeId: personaje.id, posicion: 1 } })
                 await activa.update({ hpActual: activa.hpMax - 10 })
-                const combate = await encuentroPreparado('TERROZ', { ataque: 1 })
+                const combate = await encuentroPreparado('TERROZ', { ataque: 1, criaturaElegidaId: activa.id })
                 rng(0)
                 const curacion = await api(`/encuentros/${combate.id}/curaciones`, { metodo: 'POST', body: { turno: 1, objeto: 'ESENCIA_SANACION' } })
                 assert.equal(curacion.resultado, 'CONTINUA')
                 assert.ok((await activa.reload()).hpActual > activa.hpMax - 10)
-                rng(0.99)
-                assert.equal((await api(`/encuentros/${combate.id}/huidas`, { metodo: 'POST', body: { turno: 2 } })).resultado, 'CONTINUA')
-                rng(0)
-                assert.equal((await api(`/encuentros/${combate.id}/huidas`, { metodo: 'POST', body: { turno: 3 } })).resultado, 'HUIDA')
+                rng(0.99, 0.99)
+                const hpAntesDeHuir = activa.hpActual
+                const huida = await api(`/encuentros/${combate.id}/huidas`, { metodo: 'POST', body: { turno: 2 } })
+                assert.equal(huida.resultado, 'HUIDA')
+                assert.equal(huida.acciones.ataqueSalvaje, false)
+                assert.equal((await activa.reload()).hpActual, hpAntesDeHuir)
+
+                const legendario = await encuentroPreparado('NYXVAEL', { criaturaElegidaId: null })
+                rng(0.99, 0.99)
+                const huidaSinElegir = await api(`/encuentros/${legendario.id}/huidas`, { metodo: 'POST', body: { turno: 1 } })
+                assert.equal(huidaSinElegir.resultado, 'HUIDA')
+                assert.equal(huidaSinElegir.acciones.ataqueSalvaje, false)
+                await api('/encuentros/activo', { estado: 404 })
                 const cantidad = await Criatura.count({ where: { personajeId: personaje.id } })
                 await Criatura.update({ hpActual: 0 }, { where: { personajeId: personaje.id } })
                 await activa.update({ hpActual: 1 })
                 await api('/personajes/actual/ubicacion', { metodo: 'PUT', body: { zona: 'SENDERO_SUSURROS' } })
-                const mortal = await encuentroPreparado('TERROZ', { ataque: 100000, hpMax: 100000, hpActual: 100000, defensa: 100000 })
+                const mortal = await encuentroPreparado('TERROZ', { ataque: 100000, hpMax: 100000, hpActual: 100000, defensa: 100000, criaturaElegidaId: activa.id })
                 rng(0)
                 assert.equal((await api(`/encuentros/${mortal.id}/ataques`, { metodo: 'POST', body: { turno: 1 } })).resultado, 'DERROTA')
                 const regreso = (await api('/personajes/actual')).personaje
@@ -254,7 +310,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 assert.ok((await api('/criaturas')).criaturas.every((c) => c.hpActual === c.hpMax))
             })
             await t.test('fase 10: sin sello no hay captura ni avance, y un fallo intermedio revierte el consumo', async () => {
-                const combate = await encuentroPreparado()
+                const combate = await encuentroPreparado('TERROZ', { hpActual: 0 })
                 await api(`/encuentros/${combate.id}/capturas`, { metodo: 'POST', estado: 422, body: { turno: 1, objeto: 'AMULETO_CORRIENTE' } })
                 assert.equal((await combate.reload()).turno, 1)
                 const objeto = await Objeto.findOne({ where: { codigo: 'SELLO_RUNICO' } })
@@ -268,7 +324,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 assert.equal((await inventario.reload()).cantidad, cantidad)
                 assert.equal((await combate.reload()).turno, 1)
                 rng(0)
-                await api(`/encuentros/${combate.id}/huidas`, { metodo: 'POST', body: { turno: 1 } })
+                await api(`/encuentros/${combate.id}/cierres`, { metodo: 'POST', body: { turno: 1 } })
             })
             await t.test('fase 11: victoria, niveles, rangos, legendarios y siete fragmentos de lore', async () => {
                 for (const codigo of ['IGNIS_RAIZ', 'VENTACORR', 'VELARION']) {
@@ -277,6 +333,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                     const victoria = await api(`/encuentros/${combate.id}/ataques`, { metodo: 'POST', body: { turno: 1 } })
                     assert.equal(victoria.resultado, 'VICTORIA')
                     assert.equal(victoria.recompensas.esquirlas, 500)
+                    await api(`/encuentros/${combate.id}/cierres`, { metodo: 'POST', body: { turno: 2 } })
                 }
                 assert.equal(await LegendarioResuelto.count({ where: { personajeId: personaje.id } }), 3)
                 assert.ok((await api('/zonas')).zonas.some((z) => z.codigo === 'CORAZON_VELO' && z.desbloqueada))
@@ -287,6 +344,7 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 const final = await encuentroPreparado('NYXVAEL', { hpActual: 1 })
                 rng(0)
                 await api(`/encuentros/${final.id}/ataques`, { metodo: 'POST', body: { turno: 1 } })
+                await api(`/encuentros/${final.id}/cierres`, { metodo: 'POST', body: { turno: 2 } })
                 assert.equal((await api('/personajes/actual/fragmentos')).fragmentos.length, 7)
                 rng(0.5)
                 assert.equal((await api('/exploraciones', { metodo: 'POST', estado: 201 })).resultado, 'NADA')
@@ -295,6 +353,33 @@ if (process.env.VAELTHYRA_INTEGRACION !== '1') {
                 assert.ok(historial.total > 5)
                 assert.ok((await api('/personajes/actual/historial?tipo=RANGO')).registros.length > 0)
                 await api('/personajes/actual/historial?limite=51', { estado: 400 })
+            })
+            await t.test('las copias antiguas se convierten en niveles una sola vez y se pueden restaurar', async () => {
+                await revertirUltima()
+                const especie = await Especie.findOne({ where: { codigo: 'ASCUALAR' } })
+                const where = { personajeId: personaje.id, especieId: especie.id }
+                const originales = await Criatura.findAll({ where, order: [['nivel', 'DESC'], ['id', 'ASC']] })
+                const [principal, copia] = originales
+                assert.ok(originales.length > 1)
+                const pendiente = await encuentroPreparado('TERROZ', { criaturaElegidaId: copia.id })
+                await ejecutarPendientes('migraciones')
+                await ejecutarPendientes('migraciones')
+                const nuevoNivel = principal.nivel + originales.length - 1
+                const actualizadas = await Criatura.findAll({ where })
+                assert.equal(actualizadas.length, 1)
+                const [mejorada] = actualizadas
+                assert.equal(mejorada.id, principal.id)
+                assert.equal(mejorada.nivel, nuevoNivel)
+                assert.equal(mejorada.apodo, principal.apodo)
+                assert.equal(mejorada.experiencia, principal.experiencia)
+                assert.equal(mejorada.ubicacion, 'EQUIPO')
+                assert.equal((await pendiente.reload()).criaturaElegidaId, principal.id)
+                assert.deepEqual({ ataque: mejorada.ataque, defensa: mejorada.defensa, hpMax: mejorada.hpMax },
+                    calcularEstadisticas(especie, nuevoNivel))
+                await revertirUltima()
+                const restauradas = await Criatura.findAll({ where, order: [['nivel', 'DESC'], ['id', 'ASC']] })
+                assert.deepEqual(restauradas.map(c => c.toJSON()), originales.map(c => c.toJSON()))
+                assert.equal((await pendiente.reload()).criaturaElegidaId, copia.id)
             })
         } finally {
             Math.random = rngOriginal

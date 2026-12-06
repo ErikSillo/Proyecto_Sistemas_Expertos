@@ -4,7 +4,7 @@ Proyecto Integrador ISC-305 · Programación Web · III PAC 2026. Equipo: **Los 
 
 API REST del juego implementada conforme al plan de backend, fases 1 a 13. Incluye usuarios, mundo, personaje, exploración, combate, captura, equipo, inventario, curación, compras, progreso, historia e integración con clima real.
 
-El frontend incluye el inicio de sesión real en `/login` y la primera vista del juego en `/zona`. El formulario consume la API, guarda el JWT y redirige a Zona. La arquitectura y el estado de cada fase están en [ARQUITECTURA.md](ARQUITECTURA.md).
+El frontend incluye registro, inicio de sesión, creación del Custodio, zonas, combate, equipo, inventario, mercado, progreso y bestiario. La aldea y el sendero cuentan con escenas 2D; las demás zonas conservan la vista anterior. La arquitectura del backend está en [ARQUITECTURA.md](ARQUITECTURA.md).
 
 ## Ejecutar con Docker
 
@@ -65,7 +65,8 @@ Después de `POST /api/v1/sesiones`, envía `Authorization: Bearer <token>`. El 
 
 - Un usuario tiene un personaje. Empieza en Aldea Lumyr, con 200 esquirlas, una criatura inicial al nivel 5, cinco Sellos Rúnicos y tres Esencias de Sanación.
 - El equipo tiene de una a seis criaturas; las capturas adicionales van al depósito. Se reorganiza en zonas con curación. Las posiciones ocupadas se intercambian dentro de una transacción.
-- Cada ataque, captura, curación o huida envía el `turno` actual. Un turno repetido o un encuentro terminado produce 409. El servidor resuelve la acción y la respuesta de la criatura salvaje.
+- Antes del primer turno se elige una criatura con HP del equipo o del depósito. El servidor decide si la criatura salvaje ataca o se defiende antes de resolver las acciones. La defensa reduce a la mitad el daño del turno, con redondeo hacia arriba.
+- Cada acción envía el `turno` actual. Un turno repetido o un encuentro terminado produce 409. Tras vencer, puedes gastar un sello en un intento de captura o cerrar el encuentro. Si ya tienes la especie capturada, tu criatura gana un nivel en su ubicación actual. Si tienes varias de esa especie, gana el nivel la de mayor nivel y, en caso de empate, la más antigua.
 - La derrota devuelve al Custodio a su punto de reaparición, conserva las criaturas y deja al menos 25 de vitalidad. El santuario restaura gratis la vitalidad y todas las criaturas, incluidas las del depósito.
 - Las operaciones del mismo personaje bloquean su fila y confirman todos sus cambios juntos. Si falla una captura, compra o registro de progreso, se revierte la operación.
 - El clima modifica los pesos de aparición. Se almacena durante 30 minutos; si Open-Meteo falla se usa un clima neutro y la exploración continúa.
@@ -94,6 +95,9 @@ Los datos iniciales son los del plan: **8 objetos, 28 especies, 10 zonas, 18 con
 | `GET` | `/api/v1/encuentros/activo` | JWT |
 | `POST` | `/api/v1/encuentros/:id/ataques` | JWT |
 | `POST` | `/api/v1/encuentros/:id/capturas` | JWT |
+| `POST` | `/api/v1/encuentros/:id/elecciones` | JWT |
+| `POST` | `/api/v1/encuentros/:id/defensas` | JWT |
+| `POST` | `/api/v1/encuentros/:id/cierres` | JWT |
 | `POST` | `/api/v1/encuentros/:id/curaciones` | JWT |
 | `POST` | `/api/v1/encuentros/:id/huidas` | JWT |
 | `GET` | `/api/v1/criaturas` | JWT |
@@ -119,14 +123,14 @@ Ejecuta este recorrido por solicitudes; la colección completa contiene acciones
 3. **Criaturas → Listar criaturas** y **Personajes → Consultar ubicación y acciones**.
 4. Con `zonaDestino=SENDERO_SUSURROS`, ejecuta **Personajes → Viajar a zona conectada**.
 5. Ejecuta **Exploraciones → Explorar** hasta obtener `CRIATURA`. Las respuestas `NADA` y `OBJETO` son resultados normales.
-6. Ejecuta **Encuentros → Atacar** y después **Intentar captura**. Usa siempre el turno actualizado por los scripts. Una captura fallida permite actuar otra vez si el encuentro sigue activo. Si vence o cae una criatura, consulta el estado antes de repetir acciones.
+6. En **Encuentros**, elige tu criatura y combate usando el turno actualizado por los scripts. Cuando la criatura salvaje llegue a 0 HP, usa **Intentar captura** o **Cerrar victoria**.
 7. Consulta tus criaturas e inventario. Al terminar el encuentro, cambia `zonaDestino` a `ALDEA_LUMYR` y regresa por la ruta conectada.
 8. Ejecuta **Curaciones → Curar todas las criaturas en santuario**.
 9. Consulta historial y fragmentos para observar el progreso persistido.
 
 Liberar una criatura es una operación independiente de demostración. La API impide liberar la última del equipo o hacerlo durante un encuentro.
 
-También puedes iniciar sesión desde `/login` con un usuario ya registrado. El frontend consume `POST /api/v1/sesiones`, guarda el token en `localStorage` como `vaelthyra.token` y redirige automáticamente a `/zona`; no necesitas copiar el JWT desde Postman. Una respuesta 401 elimina el token rechazado, sin borrar una sesión nueva creada mientras esa petición estaba en curso. Si todavía no existe un personaje para la cuenta, Zona muestra «Aún no eres Custodio»; su creación sigue disponible mediante la API y Postman. El login no crea usuarios ni elige una criatura inicial automáticamente.
+También puedes iniciar sesión desde `/login` con un usuario ya registrado. El frontend consume `POST /api/v1/sesiones`, guarda el token en `localStorage` como `vaelthyra.token` y redirige a `/zona` o a la creación del Custodio, según la cuenta; no necesitas copiar el JWT desde Postman. Una respuesta 401 elimina el token rechazado, sin borrar una sesión nueva creada mientras esa petición estaba en curso. Si todavía no existe un personaje para la cuenta, el frontend ofrece la creación del Custodio. El login no crea usuarios ni elige una criatura inicial automáticamente.
 
 ## Pruebas y auditoría
 
@@ -146,4 +150,12 @@ npm audit --audit-level=high
 
 La auditoría final no reporta vulnerabilidades altas ni críticas. Reporta cuatro moderadas en las cadenas `nodemon`/`minimatch` y `sequelize`/`uuid`. No se aplicaron las reversiones de versión mayor sugeridas por `npm audit fix --force`.
 
-La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. Las siguientes vistas del juego (creación del Custodio, encuentro, equipo, tienda e historial) y el despliegue de producción siguen pendientes
+La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. El despliegue de producción y las escenas gráficas para el resto de las zonas siguen pendientes.
+
+## Escenas 2D interactivas
+
+La vista `/zona` usa Phaser para Aldea Lumyr y el Sendero de los Susurros. Mueve al Custodio con las flechas o WASD, o toca el mapa para caminar hacia un punto. En la aldea hay obstáculos y rutas alrededor de los edificios; acércate a los marcadores para utilizar el santuario, visitar el mercado o viajar. En el sendero puedes explorar o escoger uno de los caminos disponibles. Las acciones y sus restricciones siguen dependiendo de la API. Las demás zonas conservan la interfaz anterior.
+
+El equipo, inventario, mercado y demás opciones se abren como paneles sobre el mapa. Los encuentros muestran las criaturas, el turno, los eventos y las acciones resueltas por el servidor. Las imágenes están en `frontend/public/imagenes/`; las del Custodio y los escenarios son ilustraciones generadas para el proyecto.
+
+Desde `frontend/`, ejecuta `npm test`, `npm run lint` y `npm run build` para comprobar las rutas de movimiento, el código y la compilación. El frontend verifica sus dependencias al arrancar en Docker. Después de cambiar `package.json` o el archivo de bloqueo, ejecuta `docker compose up -d --build frontend`.
