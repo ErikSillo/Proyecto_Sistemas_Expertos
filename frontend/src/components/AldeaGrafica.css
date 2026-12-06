@@ -27,3 +27,23 @@
 @media (hover: none) and (pointer: coarse) {
   .aldea__atajo { display: none; }
 }
+.aldea__clima {
+  position: absolute;
+  z-index: 2;
+  left: 1.2rem;
+  top: 7.4rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .4rem .75rem;
+  border-radius: 10px;
+  border: 1px solid #bdd8ff44;
+  background: rgba(9, 20, 36, .84);
+  backdrop-filter: blur(8px);
+  font-size: .75rem;
+  color: #cfe1f8;
+}
+.aldea__clima strong { color: #ffe39a; }
+@media (max-width: 650px) {
+  .aldea__clima { left: .7rem; top: 5.5rem; font-size: .68rem; padding: .3rem .55rem; }
+}

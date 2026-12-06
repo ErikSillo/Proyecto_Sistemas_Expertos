@@ -57,7 +57,7 @@ export function actuar(usuarioId, id, datos, accion, rng = aleatorio) {
             }
         }
         if (necesitaElegir(encuentro)) throw new ErrorAplicacion('CONFLICTO', 'Elige una criatura antes de combatir')
-        const activa = await obtenerActiva(personaje, encuentro, transaction)
+        let activa = await obtenerActiva(personaje, encuentro, transaction)
         if (!trasVictoria && (!activa || personaje.vitalidad <= 0)) {
             throw new ErrorAplicacion('REGLA', 'No puedes actuar sin vitalidad y una criatura disponible')
         }
@@ -155,6 +155,18 @@ export function actuar(usuarioId, id, datos, accion, rng = aleatorio) {
                 encuentro.estado = 'VICTORIA'
                 eventos.push(`El sello no logra vincular a ${especie.nombre}.`)
             }
+        } else if (accion === 'RELEVO') {
+            const elegida = await Criatura.findOne({
+                where: { id: datos.criaturaId, personajeId: personaje.id },
+                include: [{ model: Especie, as: 'especie' }],
+                transaction
+            })
+            if (!elegida) throw new ErrorAplicacion('NO_ENCONTRADO', 'Criatura no encontrada')
+            if (elegida.hpActual <= 0) throw new ErrorAplicacion('REGLA', 'Esa criatura necesita curación')
+            if (activa && elegida.id === activa.id) throw new ErrorAplicacion('REGLA', 'Esa criatura ya está combatiendo')
+            encuentro.criaturaElegidaId = elegida.id
+            activa = elegida
+            eventos.push(`Relevas a ${activa.apodo ?? activa.especie.nombre} al frente del combate.`)
         } else if (accion === 'CURACION') {
             if (activa.hpActual >= activa.hpMax) throw new ErrorAplicacion('REGLA', 'La criatura activa ya tiene todos sus HP')
             const objeto = await consumirObjeto(personaje, datos.objeto, 'CURACION', transaction)

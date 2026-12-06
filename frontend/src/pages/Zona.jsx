@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MAPAS_GRAFICOS } from '../juego/puntosMapa.js';
 import { reproducirSonido } from '../juego/sonido.js';
+import { api } from '../services/juego.services.js';
 import BarraProgreso from '../components/BarraProgreso.jsx';
 import EstadisticasCriatura from '../components/EstadisticasCriatura.jsx';
 import Minimapa from '../components/Minimapa.jsx';
@@ -55,6 +56,7 @@ export default function Zona({ pausado = false, revision = '' }) {
   const [accionEnCurso, setAccionEnCurso] = useState(null);
   const [avisoAccion, setAvisoAccion] = useState(null);
   const [ultimoResultado, setUltimoResultado] = useState(null);
+  const [clima, setClima] = useState(null);
 
   const aplicarDatos = ([datosPersonaje, datosUbicacion, datosCronica]) => {
     setPersonaje(datosPersonaje);
@@ -79,6 +81,12 @@ export default function Zona({ pausado = false, revision = '' }) {
       vigente = false;
     };
   }, [intentos, revision]);
+
+  useEffect(() => {
+    let vigente = true;
+    api.clima().then((datos) => { if (vigente) setClima(datos); }).catch(() => {});
+    return () => { vigente = false; };
+  }, []);
 
   const reintentarCarga = () => {
     setEstado('cargando');
@@ -150,6 +158,7 @@ export default function Zona({ pausado = false, revision = '' }) {
         ocupado={hayAccionEnCurso}
         aviso={avisoAccion}
         eventos={ultimoResultado?.eventos}
+        clima={clima}
         alCurar={() => ejecutarAccion('curar', curarEnSantuario)}
         alGuardar={() => ejecutarAccion('guardar', fijarPuntoReaparicion)}
         alSantuario={() => navegar('/santuario')}

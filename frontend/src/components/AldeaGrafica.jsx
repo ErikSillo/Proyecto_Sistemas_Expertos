@@ -9,7 +9,7 @@ import './AldeaGrafica.css'
 
 const SIN_OBSTACULOS = []
 
-export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, personaje, aviso, eventos, zona, destinos = [], alExplorar, pausado }) {
+export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, personaje, aviso, eventos, clima, zona, destinos = [], alExplorar, pausado }) {
   const contenedor = useRef(null)
   const botonViajar = useRef(null)
   const vistaMinimapa = useRef(null)
@@ -207,6 +207,12 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     <div className="aldea__mapa" ref={contenedor} aria-label={`Mapa de ${zona.nombre}: haz clic o toca para caminar`} />
     <section className="aldea__estado" aria-label="Estado del Custodio"><span className="aldea__insignia" aria-hidden="true">●</span><div><strong>{personaje.nombre}</strong><p>{personaje.rango} · Nivel {personaje.nivel}</p><div className="aldea__vida"><span style={{ width: `${Math.max(0, Math.min(100, personaje.vitalidad / personaje.vitalidadMax * 100))}%` }} /></div><small>Vitalidad {personaje.vitalidad}/{personaje.vitalidadMax} · ◆ {personaje.esquirlas}</small></div></section>
     <h1 className="aldea__titulo-mapa">{zona.nombre}</h1>
+    {clima?.elementoFavorecido && (
+      <div className="aldea__clima" title={clima.descripcion}>
+        <span>{clima.fuente === 'neutro' ? 'Clima neutro' : `${clima.temperatura} °C`}</span>
+        <strong>Favorece: {clima.elementoFavorecido}</strong>
+      </div>
+    )}
     {error && <p className="aldea__aviso" role="alert">{error}</p>}
     {(aviso || eventos?.length > 0) && <div className="aldea__aviso" role={aviso ? 'alert' : 'status'}>{aviso || eventos.join(' ')}</div>}
     {encuentroActivo && <div className="aldea__encuentro"><a className="boton boton--primario" href="/encuentro">Volver al encuentro</a></div>}

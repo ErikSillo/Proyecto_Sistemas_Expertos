@@ -10,6 +10,7 @@ import Zona from './Zona.jsx'
 import Coliseo from '../components/Coliseo.jsx'
 import ObjetosCombate from '../components/ObjetosCombate.jsx'
 import { extraerFeedbackCombate } from '../juego/efectosCombate.js'
+import { alternarOraculo, oraculoActivo, recomendarAccionCombate } from '../juego/oraculo.js'
 import { alternarSonido, reproducirSonido, sonidoActivo } from '../juego/sonido.js'
 import { curarEnSantuario, fijarPuntoReaparicion } from '../services/zona.services.js'
 
@@ -39,6 +40,7 @@ export function Protegida() { return obtenerToken() ? <Outlet /> : <Navigate to=
 export function Marco() {
  const navegar = useNavigate(), ubicacion = useLocation(), [abierto, setAbierto] = useState(false)
  const [sonido, setSonido] = useState(() => sonidoActivo())
+ const [pendientes, setPendientes] = useState({ gremio: 0, logros: 0 })
  const [guiaAbierta, setGuiaAbierta] = useState(() => {
   try {
    return localStorage.getItem(CLAVE_GUIA) !== '1'
@@ -46,6 +48,16 @@ export function Marco() {
    return false
   }
  })
+ useEffect(() => {
+  let vigente = true
+  Promise.all([api.misiones(), api.logros()])
+   .then(([m, l]) => {
+    if (!vigente) return
+    setPendientes({ gremio: m?.resumen?.listas ?? 0, logros: l?.resumen?.reclamables ?? 0 })
+   })
+   .catch(() => {})
+  return () => { vigente = false }
+ }, [ubicacion.key])
  const cerrarGuia = () => {
   try {
    localStorage.setItem(CLAVE_GUIA, '1')
@@ -55,7 +67,8 @@ export function Marco() {
   setGuiaAbierta(false)
  }
  const panel = ubicacion.pathname !== '/zona'
- return <><Zona pausado={panel || abierto || guiaAbierta} revision={ubicacion.key} /><div className="menu-juego"><button type="button" className="menu-juego__boton menu-juego__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/gremio','Gremio'],['/logros','Logros'],['/historial','Historial']].map(([url,nombre]) => <Link key={url} to={url} onClick={() => setAbierto(false)}>{nombre}</Link>)}<button type="button" onClick={() => { setAbierto(false); setGuiaAbierta(true) }}>Guía rápida</button><button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}<GuiaInicio abierta={guiaAbierta} alCerrar={cerrarGuia} /></>
+ const totalPendientes = pendientes.gremio + pendientes.logros
+ return <><Zona pausado={panel || abierto || guiaAbierta} revision={ubicacion.key} /><div className="menu-juego"><button type="button" className="menu-juego__boton menu-juego__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}{!abierto && totalPendientes > 0 && <span className="menu-juego__badge" aria-label={`${totalPendientes} recompensas listas`}>{totalPendientes}</span>}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/gremio','Gremio',pendientes.gremio],['/logros','Logros',pendientes.logros],['/historial','Historial'],['/ajustes','Ajustes']].map(([url,nombre,cuenta]) => <Link key={url} to={url} onClick={() => setAbierto(false)}><span>{nombre}</span>{cuenta > 0 && <span className="menu-juego__badge">{cuenta}</span>}</Link>)}<button type="button" onClick={() => { setAbierto(false); setGuiaAbierta(true) }}>Guía rápida</button><button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}<GuiaInicio abierta={guiaAbierta} alCerrar={cerrarGuia} /></>
 }
 export function Registro() {
  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [confirmar, setConfirmar] = useState(''), [error, setError] = useState(''), [ocupado, setOcupado] = useState(false); const navegar = useNavigate()
@@ -85,6 +98,9 @@ export function Encuentro() {
   const [ocupado, setOcupado] = useState(false)
   const [animacion, setAnimacion] = useState(null)
   const [sonido, setSonido] = useState(() => sonidoActivo())
+  const [consejeroActivo, setConsejeroActivo] = useState(() => oraculoActivo())
+  const [mostrarRelevo, setMostrarRelevo] = useState(false)
+  const [verReglas, setVerReglas] = useState(false)
   const navegar = useNavigate()
 
   useEffect(() => {
@@ -114,7 +130,7 @@ export function Encuentro() {
     setError(null)
     try {
       const cuerpo = { turno: encuentro.turno }
-      if (accion === 'elecciones') cuerpo.criaturaId = criaturaId
+      if (accion === 'elecciones' || accion === 'relevos') cuerpo.criaturaId = criaturaId
       if (accion === 'capturas' || accion === 'curaciones') cuerpo.objeto = objeto
       const respuesta = await api.actuar(encuentro.id, accion, cuerpo)
       if (accion === 'elecciones') {
@@ -122,10 +138,11 @@ export function Encuentro() {
         setEncuentro(respuesta.encuentro)
         return
       }
+      if (accion === 'relevos') setMostrarRelevo(false)
       const ataque = accion === 'ataques' || accion === 'especiales'
       const contraataque = respuesta.acciones?.ataqueSalvaje
       const feedback = extraerFeedbackCombate({ encuentroAnterior: encuentro, respuesta, accion })
-      const sonidoAccion = { ataques: 'ataque', especiales: 'especial', defensas: 'defensa', curaciones: 'curacion', capturas: 'captura', huidas: 'huida' }[accion]
+      const sonidoAccion = { ataques: 'ataque', especiales: 'especial', defensas: 'defensa', curaciones: 'curacion', capturas: 'captura', huidas: 'huida', relevos: 'viaje' }[accion]
       if (sonidoAccion) reproducirSonido(sonidoAccion)
       if (feedback.rival?.eficacia === 'muy-eficaz') {
         setTimeout(() => reproducirSonido('eficaz'), 260)
@@ -183,6 +200,10 @@ export function Encuentro() {
   const disponibles = objetos.filter(o => o.tipo === (puedeCapturar ? 'SELLO' : 'CURACION') && o.cantidad > 0)
   const elegido = disponibles.find(o => o.codigo === objeto)
   const activa = criaturas.find(c => c.id === encuentro.criaturaActiva?.id)
+  const relevosDisponibles = criaturas.filter(c => c.hpActual > 0 && c.id !== encuentro.criaturaActiva?.id)
+  const recomendacion = consejeroActivo && !terminado && !encuentro.necesitaElegir
+    ? recomendarAccionCombate({ encuentro, criaturas, objetos })
+    : null
 
   return <main className="combate">
     <header className="combate__cabecera">
@@ -192,6 +213,17 @@ export function Encuentro() {
         <div className="combate__vitalidad"><BarraProgreso etiqueta="Vitalidad del Custodio" valor={encuentro.custodio.vitalidad} maximo={encuentro.custodio.vitalidadMax} /></div>
       </div>
     </header>
+    {recomendacion && <aside className="oraculo" aria-label="Consejero táctico">
+      <div className="oraculo__cabecera">
+        <strong>Oráculo: {recomendacion.titulo}</strong>
+        <div className="oraculo__acciones">
+          <button type="button" className="boton oraculo__btn" onClick={() => setVerReglas(v => !v)}>{verReglas ? 'Ocultar reglas' : 'Ver reglas'}</button>
+          <button type="button" className="boton oraculo__btn" onClick={() => setConsejeroActivo(alternarOraculo())}>Desactivar</button>
+        </div>
+      </div>
+      <p>{recomendacion.explicacion}</p>
+      {verReglas && <ul className="oraculo__reglas">{recomendacion.reglas.map((r, i) => <li key={i}>{r}</li>)}</ul>}
+    </aside>}
     <Coliseo encuentro={encuentro} especieActiva={activa?.especie} animacion={animacion} />
     <section className="combate__panel">
       <div className="combate__eventos" aria-live="polite">
@@ -239,8 +271,14 @@ export function Encuentro() {
           </button>
           <button className="boton" disabled={ocupado} onClick={() => actuar('defensas')}>Defender</button>
           <button className="boton" disabled={ocupado || elegido?.tipo !== 'CURACION'} onClick={() => actuar('curaciones')}>Curar</button>
+          {relevosDisponibles.length > 0 && <button className="boton" disabled={ocupado} onClick={() => setMostrarRelevo(v => !v)}>{mostrarRelevo ? 'Cancelar relevo' : 'Relevar'}</button>}
           <button className="boton" disabled={ocupado} onClick={() => actuar('huidas')}>Huir</button>
         </div>
+        {mostrarRelevo && relevosDisponibles.length > 0 && <div className="combate__relevos" aria-label="Elegir criatura de relevo">
+          {relevosDisponibles.map(c => <button key={c.id} className="boton" disabled={ocupado} onClick={() => actuar('relevos', c.id)}>
+            {c.nombre} · Nv.{c.nivel} ({c.hpActual}/{c.hpMax} HP)
+          </button>)}
+        </div>}
       </div>}
     </section>
   </main>
@@ -368,9 +406,14 @@ export function Santuario() {
   <main className="juego">
    <section className="edificio-escena edificio-escena--santuario">
     <div className="edificio-escena__contenido">
-     <p className="eyebrow">SANTUARIO DE LUMYR · GUARDIANA DEL SANTUARIO</p>
-     <h1>Santuario Rúnico</h1>
-     <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+     <div className="mercader">
+      <img className="mercader__retrato" src="/imagenes/personajes/guardiana.jpg" alt="Guardiana del Santuario" onError={(e) => { e.currentTarget.hidden = true }} />
+      <div>
+       <p className="eyebrow">SANTUARIO DE LUMYR · GUARDIANA DEL SANTUARIO</p>
+       <h1>Santuario Rúnico</h1>
+       <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+      </div>
+     </div>
      <BarraProgreso etiqueta="Vitalidad del Custodio" valor={p.personaje.vitalidad} maximo={p.personaje.vitalidadMax} />
      <div className="edificio-acciones">
       <button
@@ -496,9 +539,14 @@ export function Gremio() {
   <main className="juego">
    <section className="edificio-escena edificio-escena--gremio">
     <div className="edificio-escena__contenido">
-     <p className="eyebrow">GREMIO DE LA ORDEN · MAESTRE DEL TABLÓN</p>
-     <h1>Gremio de la Orden</h1>
-     <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+     <div className="mercader">
+      <img className="mercader__retrato" src="/imagenes/personajes/maestre.jpg" alt="Maestre del Gremio" onError={(e) => { e.currentTarget.hidden = true }} />
+      <div>
+       <p className="eyebrow">GREMIO DE LA ORDEN · MAESTRE DEL TABLÓN</p>
+       <h1>Gremio de la Orden</h1>
+       <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+      </div>
+     </div>
      <div className="edificio-acciones">
       <span className="logro__estado logro__estado--disponible">Nivel {p.personaje.nivel} · ◆ {p.personaje.esquirlas} esquirlas</span>
       <span className="logro__estado">{misionesData.resumen.activas} activas · {misionesData.resumen.completadas} completadas</span>
@@ -551,5 +599,46 @@ export function Gremio() {
  )
 }
 export function Mapa(){const {datos,error,recargar}=useDatos(()=>Promise.all([api.zonas(),api.personaje(),api.clima()]));if(!datos)return <Estado error={error} recargar={recargar}/>;const [zonas,p,clima]=datos;return <main className="juego"><h1>Mapa de Vaelthyra</h1><section className="tarjeta"><h2>Clima del Velo</h2>{clima.fuente==='neutro'?<p>El clima real no está disponible.</p>:<p>{clima.temperatura} °C · Lluvia {clima.precipitacion} mm · Viento {clima.viento} km/h</p>}<p>{clima.descripcion}</p></section><div className="cuadricula">{zonas.zonas.map(z=><article className="tarjeta" key={z.codigo}><h2>{z.nombre}</h2><p>{z.codigo===p.personaje.zonaActual.codigo?'Estás aquí':z.desbloqueada?'Desbloqueada':'Bloqueada'}</p></article>)}</div><p>Para viajar, usa los caminos de tu zona actual.</p></main>}
+export function Ajustes() {
+ const [sonido, setSonido] = useState(() => sonidoActivo())
+ const [oraculo, setOraculo] = useState(() => oraculoActivo())
+ return (
+  <main className="juego estrecho">
+   <p className="eyebrow">PREFERENCIAS DEL CUSTODIO</p>
+   <h1>Ajustes</h1>
+   <section className="tarjeta ajustes__lista">
+    <div className="ajustes__fila">
+     <div>
+      <h2>Efectos de sonido</h2>
+      <p>Sonidos sintetizados al caminar, combatir, curar o cobrar recompensas.</p>
+     </div>
+     <button
+      type="button"
+      className={`boton${sonido ? ' boton--primario' : ''}`}
+      aria-pressed={sonido}
+      onClick={() => setSonido(alternarSonido())}
+     >
+      {sonido ? 'Activado' : 'Desactivado'}
+     </button>
+    </div>
+    <div className="ajustes__fila">
+     <div>
+      <h2>Consejero táctico (Oráculo de Lumyr)</h2>
+      <p>Sistema experto en combate que sugiere acciones óptimas y muestra las reglas evaluadas.</p>
+     </div>
+     <button
+      type="button"
+      className={`boton${oraculo ? ' boton--primario' : ''}`}
+      aria-pressed={oraculo}
+      onClick={() => setOraculo(alternarOraculo())}
+     >
+      {oraculo ? 'Activado' : 'Desactivado'}
+     </button>
+    </div>
+   </section>
+   <Link className="boton" to="/zona">Volver a la zona</Link>
+  </main>
+ )
+}
 export function NoEncontrada(){return <main className="juego"><section className="tarjeta"><h1>Este camino no existe en Vaelthyra</h1><Link to={obtenerToken()?'/zona':'/'}>Volver</Link></section></main>}
 
