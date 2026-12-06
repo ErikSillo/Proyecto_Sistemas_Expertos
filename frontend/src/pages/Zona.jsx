@@ -1,4 +1,4 @@
-﻿// Vista de referencia: Zona actual del Custodio.
+// Vista de referencia: Zona actual del Custodio.
 // Patrón a seguir en las demás páginas:
 //   1. La página solo maneja estado visual y eventos.
 //   2. Los datos llegan por servicios (services/zona.services.js), nunca con fetch directo.
@@ -7,6 +7,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MAPAS_GRAFICOS } from '../juego/puntosMapa.js';
+import { reproducirSonido } from '../juego/sonido.js';
 import BarraProgreso from '../components/BarraProgreso.jsx';
 import EstadisticasCriatura from '../components/EstadisticasCriatura.jsx';
 import Minimapa from '../components/Minimapa.jsx';
@@ -91,6 +92,13 @@ export default function Zona({ pausado = false, revision = '' }) {
     setAvisoAccion(null);
     try {
       const datos = await operacion();
+      if (nombreAccion === 'explorar' && datos?.resultado === 'CRIATURA') {
+        reproducirSonido('ataque');
+        alConfirmar?.();
+        navegar('/encuentro');
+        return;
+      }
+      reproducirSonido(nombreAccion === 'curar' ? 'curacion' : nombreAccion === 'viajar' ? 'viaje' : 'clic');
       alConfirmar?.();
       const vistaActualizada = await cargarVista();
       // Ambos cambios se aplican juntos para que el resultado y la zona nunca se vean desfasados.
@@ -144,6 +152,8 @@ export default function Zona({ pausado = false, revision = '' }) {
         eventos={ultimoResultado?.eventos}
         alCurar={() => ejecutarAccion('curar', curarEnSantuario)}
         alGuardar={() => ejecutarAccion('guardar', fijarPuntoReaparicion)}
+        alSantuario={() => navegar('/santuario')}
+        alGremio={() => navegar('/gremio')}
         alMercado={() => navegar('/tienda')}
         alViajar={(codigo) => ejecutarAccion('viajar', () => viajarA(codigo))}
         alExplorar={(alConfirmar) => ejecutarAccion('explorar', explorarZona, alConfirmar)}

@@ -1,10 +1,14 @@
 import { necesitaElegir } from '../services/encuentrosContexto.services.js'
+import { especialDisponible, habilidadPorElemento } from '../services/reglas/combate.reglas.js'
 
 export function encuentroVista({ encuentro: e, personaje, especie, activa }) {
+    const hab = activa ? habilidadPorElemento(activa.especie.elemento) : null
     return {
         id: e.id, estado: e.estado, turno: e.turno,
         necesitaElegir: necesitaElegir(e),
         puedeCapturar: e.estado === 'ACTIVO' && e.hpActual === 0,
+        especialDisponible: e.estado === 'ACTIVO' && e.hpActual > 0 && especialDisponible(e.turno),
+        habilidadEspecial: hab ? { nombre: hab.nombre, descripcion: hab.descripcion } : null,
         salvaje: {
             especie: { codigo: especie.codigo, nombre: especie.nombre, elemento: especie.elemento, rareza: especie.rareza },
             nivel: e.nivel, hpActual: e.hpActual, hpMax: e.hpMax, ataque: e.ataque, defensa: e.defensa

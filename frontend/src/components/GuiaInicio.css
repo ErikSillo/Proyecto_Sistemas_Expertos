@@ -1,0 +1,72 @@
+.guia-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(6, 12, 24, .82);
+  backdrop-filter: blur(6px);
+}
+
+.guia-modal {
+  width: min(520px, 100%);
+  padding: 1.75rem;
+  border-radius: 18px;
+  border: 1px solid #8bbaff55;
+  background: linear-gradient(155deg, #172744, #0a1526);
+  box-shadow: 0 24px 60px #0009;
+  color: #eef4ff;
+  display: grid;
+  gap: 1rem;
+}
+
+.guia-modal__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.guia-modal h2 {
+  margin: 0;
+  font-size: clamp(1.4rem, 3vw, 1.85rem);
+}
+
+.guia-modal__texto {
+  margin: 0;
+  color: #c5d5eb;
+  line-height: 1.6;
+}
+
+.guia-modal__saltar {
+  min-height: 36px;
+  padding: .35rem .75rem;
+  font-size: .82rem;
+}
+
+.guia-modal__indicadores {
+  display: flex;
+  gap: .45rem;
+  justify-content: center;
+  padding: .25rem 0;
+}
+
+.guia-modal__punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8bbaff38;
+  transition: transform .2s, background .2s;
+}
+
+.guia-modal__punto--activo {
+  background: #8bbaff;
+  transform: scale(1.25);
+}
+
+.guia-modal__pie {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+}

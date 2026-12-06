@@ -12,6 +12,7 @@ router.post('/:id/elecciones', validar({ params: parametrosId, body: elegirCriat
 router.post('/:id/defensas', validar({ params: parametrosId, body: accionTurno }), controlador.defender)
 router.post('/:id/cierres', validar({ params: parametrosId, body: accionTurno }), controlador.cerrar)
 router.post('/:id/ataques', validar({ params: parametrosId, body: accionTurno }), controlador.atacar)
+router.post('/:id/especiales', validar({ params: parametrosId, body: accionTurno }), controlador.especial)
 router.post('/:id/capturas', validar({ params: parametrosId, body: accionObjeto }), controlador.capturar)
 router.post('/:id/curaciones', validar({ params: parametrosId, body: accionObjeto }), controlador.curar)
 router.post('/:id/huidas', validar({ params: parametrosId, body: accionTurno }), controlador.huir)

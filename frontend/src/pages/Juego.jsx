@@ -5,9 +5,13 @@ import { borrarToken, obtenerToken } from '../services/api.services.js'
 import { iniciarSesion } from '../services/auth.services.js'
 import BarraProgreso from '../components/BarraProgreso.jsx'
 import EstadisticasCriatura from '../components/EstadisticasCriatura.jsx'
+import GuiaInicio, { CLAVE_GUIA } from '../components/GuiaInicio.jsx'
 import Zona from './Zona.jsx'
 import Coliseo from '../components/Coliseo.jsx'
 import ObjetosCombate from '../components/ObjetosCombate.jsx'
+import { extraerFeedbackCombate } from '../juego/efectosCombate.js'
+import { alternarSonido, reproducirSonido, sonidoActivo } from '../juego/sonido.js'
+import { curarEnSantuario, fijarPuntoReaparicion } from '../services/zona.services.js'
 
 const nombreValido = (s) => s.trim().length >= 2 && s.trim().length <= 40 && /^[a-záéíóúüñ0-9 '-]+$/iu.test(s.trim())
 const etiqueta = (s = '') => s.replaceAll('_', ' ').toLowerCase()
@@ -34,8 +38,24 @@ function Tarjeta({ criatura: c }) { const especie = c.especie || c; const elemen
 export function Protegida() { return obtenerToken() ? <Outlet /> : <Navigate to="/login" replace /> }
 export function Marco() {
  const navegar = useNavigate(), ubicacion = useLocation(), [abierto, setAbierto] = useState(false)
+ const [sonido, setSonido] = useState(() => sonidoActivo())
+ const [guiaAbierta, setGuiaAbierta] = useState(() => {
+  try {
+   return localStorage.getItem(CLAVE_GUIA) !== '1'
+  } catch {
+   return false
+  }
+ })
+ const cerrarGuia = () => {
+  try {
+   localStorage.setItem(CLAVE_GUIA, '1')
+  } catch {
+   // Ignorar errores de almacenamiento.
+  }
+  setGuiaAbierta(false)
+ }
  const panel = ubicacion.pathname !== '/zona'
- return <><Zona pausado={panel || abierto} revision={ubicacion.key} /><div className="menu-juego"><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/historial','Historial']].map(([url,nombre]) => <Link key={url} to={url} onClick={() => setAbierto(false)}>{nombre}</Link>)}<button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}</>
+ return <><Zona pausado={panel || abierto || guiaAbierta} revision={ubicacion.key} /><div className="menu-juego"><button type="button" className="menu-juego__boton menu-juego__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/gremio','Gremio'],['/logros','Logros'],['/historial','Historial']].map(([url,nombre]) => <Link key={url} to={url} onClick={() => setAbierto(false)}>{nombre}</Link>)}<button type="button" onClick={() => { setAbierto(false); setGuiaAbierta(true) }}>Guía rápida</button><button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}<GuiaInicio abierta={guiaAbierta} alCerrar={cerrarGuia} /></>
 }
 export function Registro() {
  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [confirmar, setConfirmar] = useState(''), [error, setError] = useState(''), [ocupado, setOcupado] = useState(false); const navegar = useNavigate()
@@ -64,6 +84,7 @@ export function Encuentro() {
   const [objeto, setObjeto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [animacion, setAnimacion] = useState(null)
+  const [sonido, setSonido] = useState(() => sonidoActivo())
   const navegar = useNavigate()
 
   useEffect(() => {
@@ -97,16 +118,27 @@ export function Encuentro() {
       if (accion === 'capturas' || accion === 'curaciones') cuerpo.objeto = objeto
       const respuesta = await api.actuar(encuentro.id, accion, cuerpo)
       if (accion === 'elecciones') {
+        reproducirSonido('clic')
         setEncuentro(respuesta.encuentro)
         return
       }
-      const ataque = accion === 'ataques'
+      const ataque = accion === 'ataques' || accion === 'especiales'
       const contraataque = respuesta.acciones?.ataqueSalvaje
-      const efectoInicial = { ataques: 'ataque', curaciones: 'curacion', huidas: 'huida', defensas: 'guardia' }[accion]
+      const feedback = extraerFeedbackCombate({ encuentroAnterior: encuentro, respuesta, accion })
+      const sonidoAccion = { ataques: 'ataque', especiales: 'especial', defensas: 'defensa', curaciones: 'curacion', capturas: 'captura', huidas: 'huida' }[accion]
+      if (sonidoAccion) reproducirSonido(sonidoAccion)
+      if (feedback.rival?.eficacia === 'muy-eficaz') {
+        setTimeout(() => reproducirSonido('eficaz'), 260)
+      }
+      if (contraataque) {
+        setTimeout(() => reproducirSonido('impacto'), 700)
+      }
+      const efectoInicial = { ataques: 'ataque', especiales: 'ataque', curaciones: 'curacion', huidas: 'huida', defensas: 'guardia' }[accion]
       setAnimacion({
         turno: respuesta.encuentro.turno,
         ataque,
         respuesta: contraataque,
+        feedback,
         propio: [efectoInicial, contraataque && 'contraimpacto'].filter(Boolean),
         rival: [
           ataque && 'impacto',
@@ -118,6 +150,11 @@ export function Encuentro() {
       // Mantiene en escena a la criatura que participó hasta que termine el contraataque.
       if (accion !== 'cierres' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         await new Promise(resolve => setTimeout(resolve, contraataque ? 1030 : 630))
+      }
+      if (respuesta.encuentro.estado === 'CAPTURADA' || respuesta.encuentro.puedeCapturar) {
+        reproducirSonido('victoria')
+      } else if (respuesta.encuentro.estado === 'DERROTA') {
+        reproducirSonido('derrota')
       }
       setAnimacion(null)
       setEncuentro(respuesta.encuentro)
@@ -150,7 +187,10 @@ export function Encuentro() {
   return <main className="combate">
     <header className="combate__cabecera">
       <div><span>ENCUENTRO SALVAJE</span><h1>{encuentro.necesitaElegir ? 'Elige tu criatura' : puedeCapturar ? 'Victoria' : terminado ? etiqueta(encuentro.estado) : `Turno ${encuentro.turno}`}</h1></div>
-      <div className="combate__vitalidad"><BarraProgreso etiqueta="Vitalidad del Custodio" valor={encuentro.custodio.vitalidad} maximo={encuentro.custodio.vitalidadMax} /></div>
+      <div className="combate__cabecera-acciones">
+        <button type="button" className="boton combate__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button>
+        <div className="combate__vitalidad"><BarraProgreso etiqueta="Vitalidad del Custodio" valor={encuentro.custodio.vitalidad} maximo={encuentro.custodio.vitalidadMax} /></div>
+      </div>
     </header>
     <Coliseo encuentro={encuentro} especieActiva={activa?.especie} animacion={animacion} />
     <section className="combate__panel">
@@ -189,6 +229,14 @@ export function Encuentro() {
         <ObjetosCombate objetos={disponibles} seleccionado={elegido?.codigo} alSeleccionar={setObjeto} ocupado={ocupado} />
         <div className="combate__acciones">
           <button className="boton boton--primario" disabled={ocupado} onClick={() => actuar('ataques')}>Atacar</button>
+          <button
+            className="boton boton--especial"
+            disabled={ocupado || !encuentro.especialDisponible}
+            title={encuentro.especialDisponible ? encuentro.habilidadEspecial?.descripcion : 'Se recarga en el siguiente turno par'}
+            onClick={() => actuar('especiales')}
+          >
+            ⚡ {encuentro.habilidadEspecial?.nombre ?? 'Especial'}
+          </button>
           <button className="boton" disabled={ocupado} onClick={() => actuar('defensas')}>Defender</button>
           <button className="boton" disabled={ocupado || elegido?.tipo !== 'CURACION'} onClick={() => actuar('curaciones')}>Curar</button>
           <button className="boton" disabled={ocupado} onClick={() => actuar('huidas')}>Huir</button>
@@ -210,12 +258,298 @@ export function Inventario() {
  const { datos, error, recargar } = useDatos(() => Promise.all([api.inventario(), api.criaturas()])); const [seleccion, setSeleccion] = useState({}), [aviso, setAviso] = useState(''), [ocupado,setOcupado] = useState(false)
  async function usar(o) { setOcupado(true); try { const r = await api.curar(Number(seleccion[o.codigo]),o.codigo); setAviso(r.eventos.join(' ')); recargar() } catch(e) { setAviso(e.message) } finally { setOcupado(false) } }
  if (!datos) return <Estado error={error} recargar={recargar} />
- return <main className="juego"><p className="eyebrow">TUS RECURSOS</p><h1>Inventario</h1>{aviso && <p role="status" className="aviso">{aviso}</p>}{['SELLO','CURACION','CLAVE'].map(tipo => <section key={tipo}><h2>{tipo === 'SELLO' ? 'Sellos Rúnicos' : tipo === 'CURACION' ? 'Curación' : 'Objetos clave'}</h2><div className="cuadricula">{datos[0].objetos.filter(o => o.tipo === tipo).map(o => <article className="tarjeta" key={o.codigo}><h3>{o.nombre} · {o.cantidad}</h3><p>{o.descripcion}</p>{tipo === 'SELLO' && <p>Se usan despu?s de vencer a una criatura salvaje.</p>}{tipo === 'CURACION' && <><label>Criatura<select value={seleccion[o.codigo] || ''} onChange={e => setSeleccion({...seleccion,[o.codigo]:e.target.value})}><option value="">Seleccionar</option>{datos[1].criaturas.filter(c => c.ubicacion === 'EQUIPO').map(c => <option key={c.id} value={c.id}>{c.nombre} ({c.hpActual}/{c.hpMax})</option>)}</select></label><button className="boton" disabled={ocupado || !seleccion[o.codigo]} onClick={() => usar(o)}>Usar</button></>}</article>)}</div></section>)}<Link to="/equipo">Ver equipo</Link> · <Link to="/tienda">Mercado de Runas</Link></main>
+ return <main className="juego"><p className="eyebrow">TUS RECURSOS</p><h1>Inventario</h1>{aviso && <p role="status" className="aviso">{aviso}</p>}{['SELLO','CURACION','CLAVE'].map(tipo => <section key={tipo}><h2>{tipo === 'SELLO' ? 'Sellos Rúnicos' : tipo === 'CURACION' ? 'Curación' : 'Objetos clave'}</h2><div className="cuadricula">{datos[0].objetos.filter(o => o.tipo === tipo).map(o => <article className="tarjeta" key={o.codigo}><h3>{o.nombre} · {o.cantidad}</h3><p>{o.descripcion}</p>{tipo === 'SELLO' && <p>Se usan después de vencer a una criatura salvaje.</p>}{tipo === 'CURACION' && <><label>Criatura<select value={seleccion[o.codigo] || ''} onChange={e => setSeleccion({...seleccion,[o.codigo]:e.target.value})}><option value="">Seleccionar</option>{datos[1].criaturas.filter(c => c.ubicacion === 'EQUIPO').map(c => <option key={c.id} value={c.id}>{c.nombre} ({c.hpActual}/{c.hpMax})</option>)}</select></label><button className="boton" disabled={ocupado || !seleccion[o.codigo]} onClick={() => usar(o)}>Usar</button></>}</article>)}</div></section>)}<Link to="/equipo">Ver equipo</Link> · <Link to="/tienda">Mercado de Runas</Link></main>
 }
-export function Tienda() { const {datos,error,recargar}=useDatos(()=>Promise.all([api.ubicacion(),api.personaje(),api.objetos(),api.inventario()])); const [cant,setCant]=useState({}),[aviso,setAviso]=useState(''),[ocupado,setOcupado]=useState(false); async function comprar(o){setOcupado(true);try{const r=await api.comprar({objeto:o.codigo,cantidad:Number(cant[o.codigo]||1)});setAviso(r.eventos.join(' '));recargar()}catch(e){setAviso(e.message)}finally{setOcupado(false)}} if(!datos)return <Estado error={error} recargar={recargar}/>;const [u,p,objetos,inv]=datos;if(!u.acciones.comprar)return <main className="juego"><h1>Mercado de Runas</h1><p>No hay mercado en esta zona.</p><Link to="/zona">Volver a la zona</Link></main>;return <main className="juego"><h1>Mercado de Runas</h1><p>◆ {p.personaje.esquirlas} esquirlas disponibles</p><p role="status">{aviso}</p><div className="cuadricula">{objetos.objetos.map(o=>{const n=Number(cant[o.codigo]||1), adquirido=o.tipo==='CLAVE'&&inv.objetos.some(i=>i.codigo===o.codigo&&i.cantidad>0);return <article className="tarjeta" key={o.codigo}><h2>{o.nombre}</h2><p>{o.descripcion}</p><p>◆ {o.precio} por unidad</p>{adquirido?'Ya lo tienes':<><label>Cantidad<input type="number" min="1" max="20" value={cant[o.codigo]??1} onChange={e=>setCant({...cant,[o.codigo]:e.target.value})}/></label><p>Total: {n*o.precio}</p><button className="boton" disabled={ocupado||!Number.isInteger(n)||n<1||n>20||n*o.precio>p.personaje.esquirlas} onClick={()=>comprar(o)}>Comprar</button></>}</article>})}</div></main> }
-const tipos=['PERSONAJE_CREADO','EXPLORACION','OBJETO_ENCONTRADO','ENCUENTRO','VICTORIA','DERROTA','CAPTURA','HUIDA','NIVEL_CRIATURA','NIVEL_CUSTODIO','RANGO','ZONA_DESBLOQUEADA','CURACION','GUARDADO','COMPRA','LIBERACION','LORE']
+export function Tienda() {
+ const { datos, error, recargar } = useDatos(() => Promise.all([api.ubicacion(), api.personaje(), api.objetos(), api.inventario()]))
+ const [cant, setCant] = useState({})
+ const [aviso, setAviso] = useState('')
+ const [dialogo, setDialogo] = useState('¡Bienvenido, Custodio! Tengo Sellos Rúnicos recién forjados y Esencias de Lumyr para tu viaje.')
+ const [ocupado, setOcupado] = useState(false)
+ async function comprar(o) {
+  if (ocupado) return
+  setOcupado(true)
+  setAviso('')
+  const n = Number(cant[o.codigo] || 1)
+  try {
+   const r = await api.comprar({ objeto: o.codigo, cantidad: n })
+   reproducirSonido('clic')
+   setAviso(r.eventos.join(' '))
+   setDialogo(`¡Trato hecho! Que ${n > 1 ? `esos ${n} ${o.nombre}` : o.nombre} te sirvan bien en el sendero.`)
+   recargar()
+  } catch (e) {
+   setAviso(e.message)
+   setDialogo(e.message)
+  } finally {
+   setOcupado(false)
+  }
+ }
+ if (!datos) return <Estado error={error} recargar={recargar} />
+ const [u, p, objetos, inv] = datos
+ if (!u.acciones.comprar) return <main className="juego"><h1>Mercado de Runas</h1><p>No hay mercado en esta zona.</p><Link to="/zona">Volver a la zona</Link></main>
+ return (
+  <main className="juego">
+   <section className="edificio-escena edificio-escena--mercado">
+    <div className="edificio-escena__contenido">
+     <div className="mercader">
+      <img className="mercader__retrato" src="/imagenes/personajes/mercader.jpg" alt="Bram, el Mercader de Runas" onError={(e) => { e.currentTarget.hidden = true }} />
+      <div>
+       <p className="eyebrow">MERCADO DE RUNAS · BRAM EL MERCADER</p>
+       <h1>Mercado de Runas</h1>
+       <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+      </div>
+     </div>
+     <div className="edificio-acciones">
+      <span className="logro__estado logro__estado--disponible">◆ {p.personaje.esquirlas} esquirlas</span>
+      <Link className="boton" to="/inventario">Ver inventario</Link>
+      <Link className="boton" to="/zona">Salir a la aldea</Link>
+     </div>
+    </div>
+   </section>
+   {aviso && <p role="status" className="aviso">{aviso}</p>}
+   <div className="cuadricula">
+    {objetos.objetos.map((o) => {
+     const n = Number(cant[o.codigo] || 1)
+     const adquirido = o.tipo === 'CLAVE' && inv.objetos.some((i) => i.codigo === o.codigo && i.cantidad > 0)
+     return (
+      <article className="tarjeta" key={o.codigo}>
+       <h2>{o.nombre}</h2>
+       <p>{o.descripcion}</p>
+       <p>◆ {o.precio} por unidad</p>
+       {adquirido ? 'Ya lo tienes' : (
+        <>
+         <label>Cantidad<input type="number" min="1" max="20" value={cant[o.codigo] ?? 1} onChange={(e) => setCant({ ...cant, [o.codigo]: e.target.value })} /></label>
+         <p>Total: {n * o.precio}</p>
+         <button className="boton boton--primario" disabled={ocupado || !Number.isInteger(n) || n < 1 || n > 20 || n * o.precio > p.personaje.esquirlas} onClick={() => comprar(o)}>Comprar</button>
+        </>
+       )}
+      </article>
+     )
+    })}
+   </div>
+  </main>
+ )
+}
+
+export function Santuario() {
+ const { datos, error, recargar } = useDatos(() => Promise.all([api.ubicacion(), api.personaje(), api.criaturas()]))
+ const [aviso, setAviso] = useState('')
+ const [dialogo, setDialogo] = useState('Las runas de Lumyr restaurarán la vitalidad de tu vínculo y sanarán a tus criaturas sin costo.')
+ const [ocupado, setOcupado] = useState(false)
+
+ async function ejecutar(fn, tipoSonido, mensajeExito) {
+  if (ocupado) return
+  setOcupado(true)
+  setAviso('')
+  try {
+   const r = await fn()
+   reproducirSonido(tipoSonido)
+   const texto = r.eventos?.join(' ') || mensajeExito
+   setAviso(texto)
+   setDialogo(texto)
+   recargar()
+  } catch (e) {
+   setAviso(e.message)
+   setDialogo(e.message)
+  } finally {
+   setOcupado(false)
+  }
+ }
+
+ if (!datos) return <Estado error={error} recargar={recargar} />
+ const [u, p, equipoData] = datos
+ if (!u.zona.tieneCuracion) {
+  return <main className="juego"><h1>Santuario Rúnico</h1><p>No hay santuario en esta zona.</p><Link to="/zona">Volver a la zona</Link></main>
+ }
+ const esPuntoReaparicion = p.personaje.puntoReaparicion.codigo === u.zona.codigo
+ const equipoActivo = equipoData.criaturas.filter((c) => c.ubicacion === 'EQUIPO').sort((a, b) => a.posicion - b.posicion)
+
+ return (
+  <main className="juego">
+   <section className="edificio-escena edificio-escena--santuario">
+    <div className="edificio-escena__contenido">
+     <p className="eyebrow">SANTUARIO DE LUMYR · GUARDIANA DEL SANTUARIO</p>
+     <h1>Santuario Rúnico</h1>
+     <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+     <BarraProgreso etiqueta="Vitalidad del Custodio" valor={p.personaje.vitalidad} maximo={p.personaje.vitalidadMax} />
+     <div className="edificio-acciones">
+      <button
+       type="button"
+       className="boton boton--primario"
+       disabled={ocupado || !u.acciones.curar}
+       onClick={() => ejecutar(curarEnSantuario, 'curacion', 'Tu equipo y vitalidad han sido restaurados.')}
+      >
+       Sanar equipo completo (Gratis)
+      </button>
+      <button
+       type="button"
+       className="boton"
+       disabled={ocupado || !u.acciones.guardar || esPuntoReaparicion}
+       onClick={() => ejecutar(fijarPuntoReaparicion, 'clic', 'Punto de reaparición fijado en esta zona.')}
+      >
+       {esPuntoReaparicion ? 'Punto de reaparición actual' : 'Fijar punto de reaparición'}
+      </button>
+      <Link className="boton" to="/equipo">Gestionar equipo y depósito</Link>
+      <Link className="boton" to="/zona">Salir a la aldea</Link>
+     </div>
+    </div>
+   </section>
+   {aviso && <p role="status" className="aviso">{aviso}</p>}
+   <section className="santuario__equipo">
+    <h2>Estado de tu equipo activo</h2>
+    <div className="cuadricula">
+     {equipoActivo.map((c) => (
+      <Tarjeta key={c.id} criatura={c} />
+     ))}
+    </div>
+   </section>
+  </main>
+ )
+}
+const tipos=['PERSONAJE_CREADO','EXPLORACION','OBJETO_ENCONTRADO','ENCUENTRO','VICTORIA','DERROTA','CAPTURA','HUIDA','NIVEL_CRIATURA','NIVEL_CUSTODIO','RANGO','ZONA_DESBLOQUEADA','CURACION','GUARDADO','COMPRA','LIBERACION','LORE','LOGRO','MISION_ACEPTADA','MISION_COMPLETADA']
 export function Historial(){const [tipo,setTipo]=useState(''),[pagina,setPagina]=useState(1);const q=new URLSearchParams({pagina,limite:10});if(tipo)q.set('tipo',tipo);const {datos,error,recargar}=useDatos(()=>api.historial(q),[tipo,pagina]);const total=Math.max(1,Math.ceil((datos?.total||0)/10));return <main className="juego"><h1>Historial</h1><label>Tipo<select value={tipo} onChange={e=>{setTipo(e.target.value);setPagina(1)}}><option value="">Todos</option>{tipos.map(t=><option key={t} value={t}>{etiqueta(t)}</option>)}</select></label>{error?<Estado error={error} recargar={recargar}/>:!datos?<p>Cargando…</p>:<><div className="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th></tr></thead><tbody>{datos.registros.map(r=><tr key={r.id}><td>{new Date(r.creadoEn).toLocaleString('es-HN')}</td><td>{etiqueta(r.tipo)}</td><td>{r.descripcion}</td></tr>)}</tbody></table></div><div className="acciones"><button className="boton" disabled={pagina<=1} onClick={()=>setPagina(pagina-1)}>Anterior</button><span>Página {pagina} de {total}</span><button className="boton" disabled={pagina>=total} onClick={()=>setPagina(pagina+1)}>Siguiente</button></div></>}</main>}
 export function Archivo(){const {datos,error,recargar}=useDatos(api.fragmentos);if(!datos)return <Estado error={error} recargar={recargar}/>;return <main className="juego"><h1>Archivo de Lumyr</h1><p>{datos.fragmentos.length} de {datos.total} fragmentos recuperados</p><div className="cuadricula">{datos.fragmentos.map(f=><article className="tarjeta" key={f.codigo}><h2>{f.titulo}</h2><p>{f.texto}</p><small>{new Date(f.desbloqueadoEn).toLocaleDateString('es-HN')}</small></article>)}{Array.from({length:Math.max(0,datos.total-datos.fragmentos.length)},(_,i)=><article className="tarjeta sellada" key={i}><h2>Fragmento sellado</h2></article>)}</div></main>}
+export function Logros() {
+ const { datos, error, recargar } = useDatos(api.logros)
+ const [aviso, setAviso] = useState('')
+ const [ocupado, setOcupado] = useState(false)
+ async function reclamar(codigo) {
+  if (ocupado) return
+  setOcupado(true)
+  setAviso('')
+  try {
+   const r = await api.reclamarLogro(codigo)
+   reproducirSonido('victoria')
+   setAviso(r.eventos?.join(' ') || 'Logro reclamado.')
+   recargar()
+  } catch (e) {
+   setAviso(e.message)
+  } finally {
+   setOcupado(false)
+  }
+ }
+ if (!datos) return <Estado error={error} recargar={recargar} />
+ return (
+  <main className="juego">
+   <p className="eyebrow">HITO DE LA ORDEN</p>
+   <h1>Misiones y logros</h1>
+   <p>{datos.resumen.completados} de {datos.resumen.total} completados · {datos.resumen.reclamados} reclamados</p>
+   {aviso && <p role="status" className="aviso">{aviso}</p>}
+   <div className="cuadricula">
+    {datos.logros.map((l) => (
+     <article className="tarjeta" key={l.codigo}>
+      <div className="logro__cabecera">
+       <h2>{l.titulo}</h2>
+       <span className={`logro__estado${l.reclamado ? ' logro__estado--reclamado' : l.reclamable ? ' logro__estado--disponible' : ''}`}>
+        {l.reclamado ? 'Reclamado' : l.reclamable ? 'Listo para reclamar' : 'En progreso'}
+       </span>
+      </div>
+      <p>{l.descripcion}</p>
+      <BarraProgreso etiqueta="Progreso" valor={l.progreso} maximo={l.meta} compacta />
+      <p className="logro__recompensa">Recompensa: ◆ {l.recompensaEsquirlas} esquirlas</p>
+      {l.reclamable && (
+       <button type="button" className="boton boton--primario" disabled={ocupado} onClick={() => reclamar(l.codigo)}>
+        Reclamar
+       </button>
+      )}
+     </article>
+    ))}
+   </div>
+  </main>
+ )
+}
+export function Gremio() {
+ const { datos, error, recargar } = useDatos(() => Promise.all([api.misiones(), api.personaje()]))
+ const [aviso, setAviso] = useState('')
+ const [dialogo, setDialogo] = useState('Bienvenido al Gremio de la Orden. Acepta encargos del tablón para ganar esquirlas y experiencia para ti y tu criatura.')
+ const [ocupado, setOcupado] = useState(false)
+
+ async function ejecutar(fn, tipoSonido, mensajeExito) {
+  if (ocupado) return
+  setOcupado(true)
+  setAviso('')
+  try {
+   const r = await fn()
+   reproducirSonido(tipoSonido)
+   const texto = r.eventos?.join(' ') || mensajeExito
+   setAviso(texto)
+   setDialogo(texto)
+   recargar()
+  } catch (e) {
+   setAviso(e.message)
+   setDialogo(e.message)
+  } finally {
+   setOcupado(false)
+  }
+ }
+
+ if (!datos) return <Estado error={error} recargar={recargar} />
+ const [misionesData, p] = datos
+ const etiquetasEstado = {
+  DISPONIBLE: 'Disponible',
+  EN_CURSO: 'En curso',
+  LISTA: 'Lista para cobrar',
+  COMPLETADA: 'Completada',
+ }
+
+ return (
+  <main className="juego">
+   <section className="edificio-escena edificio-escena--gremio">
+    <div className="edificio-escena__contenido">
+     <p className="eyebrow">GREMIO DE LA ORDEN · MAESTRE DEL TABLÓN</p>
+     <h1>Gremio de la Orden</h1>
+     <p className="edificio-dialogo" role="status">“{dialogo}”</p>
+     <div className="edificio-acciones">
+      <span className="logro__estado logro__estado--disponible">Nivel {p.personaje.nivel} · ◆ {p.personaje.esquirlas} esquirlas</span>
+      <span className="logro__estado">{misionesData.resumen.activas} activas · {misionesData.resumen.completadas} completadas</span>
+      <Link className="boton" to="/logros">Ver logros</Link>
+      <Link className="boton" to="/zona">Salir a la aldea</Link>
+     </div>
+    </div>
+   </section>
+   {aviso && <p role="status" className="aviso">{aviso}</p>}
+   <div className="cuadricula">
+    {misionesData.misiones.map((m) => (
+     <article className="tarjeta" key={m.codigo}>
+      <div className="logro__cabecera">
+       <h2>{m.titulo}</h2>
+       <span className={`logro__estado${m.estado === 'COMPLETADA' ? ' logro__estado--reclamado' : m.completable ? ' logro__estado--disponible' : ''}`}>
+        {etiquetasEstado[m.estado] || m.estado}
+       </span>
+      </div>
+      <p>{m.descripcion}</p>
+      {m.estado !== 'DISPONIBLE' && (
+       <BarraProgreso etiqueta="Progreso" valor={m.progreso} maximo={m.meta} compacta />
+      )}
+      <p className="logro__recompensa">
+       Recompensa: ◆ {m.recompensaEsquirlas} esquirlas · +{m.recompensaExpCustodio} XP Custodio · +{m.recompensaExpCriatura} XP Criatura
+      </p>
+      {m.aceptable && (
+       <button
+        type="button"
+        className="boton boton--primario"
+        disabled={ocupado}
+        onClick={() => ejecutar(() => api.aceptarMision(m.codigo), 'clic', 'Misión aceptada.')}
+       >
+        Aceptar misión
+       </button>
+      )}
+      {m.completable && (
+       <button
+        type="button"
+        className="boton boton--primario"
+        disabled={ocupado}
+        onClick={() => ejecutar(() => api.completarMision(m.codigo), 'victoria', 'Recompensa cobrada.')}
+       >
+        Cobrar recompensa
+       </button>
+      )}
+     </article>
+    ))}
+   </div>
+  </main>
+ )
+}
 export function Mapa(){const {datos,error,recargar}=useDatos(()=>Promise.all([api.zonas(),api.personaje(),api.clima()]));if(!datos)return <Estado error={error} recargar={recargar}/>;const [zonas,p,clima]=datos;return <main className="juego"><h1>Mapa de Vaelthyra</h1><section className="tarjeta"><h2>Clima del Velo</h2>{clima.fuente==='neutro'?<p>El clima real no está disponible.</p>:<p>{clima.temperatura} °C · Lluvia {clima.precipitacion} mm · Viento {clima.viento} km/h</p>}<p>{clima.descripcion}</p></section><div className="cuadricula">{zonas.zonas.map(z=><article className="tarjeta" key={z.codigo}><h2>{z.nombre}</h2><p>{z.codigo===p.personaje.zonaActual.codigo?'Estás aquí':z.desbloqueada?'Desbloqueada':'Bloqueada'}</p></article>)}</div><p>Para viajar, usa los caminos de tu zona actual.</p></main>}
 export function NoEncontrada(){return <main className="juego"><section className="tarjeta"><h1>Este camino no existe en Vaelthyra</h1><Link to={obtenerToken()?'/zona':'/'}>Volver</Link></section></main>}
 

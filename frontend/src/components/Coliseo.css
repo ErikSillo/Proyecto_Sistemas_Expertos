@@ -82,6 +82,50 @@
   border-radius: 48%;
   background: #8edaff35;
   box-shadow: 0 0 18px #8edaff88;
+  animation: arena-escudo 520ms ease-in-out;
+}
+
+.arena__flotante {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  pointer-events: none;
+  font-weight: 800;
+  font-size: clamp(1.2rem, 2.6vw, 1.75rem);
+  text-shadow: 0 2px 10px #060d18, 0 0 12px #0009;
+  opacity: 0;
+  animation: arena-flotante 850ms ease-out 260ms forwards;
+}
+.arena__flotante--retraso { animation-delay: 760ms; }
+.arena__flotante--danio { color: #ff8e8e; }
+.arena__flotante--curacion { color: #7ef2b2; animation-delay: 120ms; }
+.arena__flotante--muy-eficaz { color: #ffd470; font-size: clamp(1.35rem, 3vw, 2rem); }
+.arena__flotante--poco-eficaz { color: #b7c8df; }
+.arena__eficacia {
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  background: rgba(9, 18, 34, .88);
+  border: 1px solid currentColor;
+}
+
+@keyframes arena-flotante {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(.85); }
+  20% { opacity: 1; transform: translate(-50%, -6px) scale(1.08); }
+  75% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(.96); }
+}
+
+@keyframes arena-escudo {
+  0%, 100% { transform: scale(.96); opacity: .7; }
+  50% { transform: scale(1.05); opacity: 1; }
 }
 
 .arena__proyectiles {
@@ -143,7 +187,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arena__figura, .arena__reaccion, .arena__proyectil,
+  .arena__figura, .arena__reaccion, .arena__proyectil, .arena__flotante,
+  .arena__reaccion--guardia::after,
   .arena__movimiento:has(.arena__reaccion)::before { animation: none; }
 }
 

@@ -4,7 +4,8 @@ import { obtenerPersonaje, conPersonaje, obtenerEquipo, consumirObjeto } from '.
 import { bloquearEncuentro, contextoEncuentro, necesitaElegir, obtenerActiva } from './encuentrosContexto.services.js'
 import { aleatorio } from './reglas/aleatorio.js'
 import {
-    calcularDaño, calcularVinculo, criaturaActiva, VITALIDAD_REAPARICION, EXPERIENCIA_CRIATURA_POR_ENEMIGO,
+    calcularDaño, calcularEspecial, calcularVinculo, criaturaActiva, especialDisponible,
+    VITALIDAD_REAPARICION, EXPERIENCIA_CRIATURA_POR_ENEMIGO,
     EXPERIENCIA_CUSTODIO_POR_ENEMIGO, ESQUIRLAS_POR_ENEMIGO, MAXIMO_EQUIPO
 } from './reglas/combate.reglas.js'
 import { resolverCaptura } from './reglas/captura.reglas.js'
@@ -77,23 +78,47 @@ export function actuar(usuarioId, id, datos, accion, rng = aleatorio) {
             }
         }
 
+        const registrarVictoria = async () => {
+            recompensas = {
+                experiencia: encuentro.nivel * EXPERIENCIA_CRIATURA_POR_ENEMIGO,
+                esquirlas: encuentro.nivel * ESQUIRLAS_POR_ENEMIGO
+            }
+            personaje.esquirlas += recompensas.esquirlas
+            await resolverLegendario('DERROTADO')
+            await otorgarExperiencia(personaje, encuentro.nivel * EXPERIENCIA_CUSTODIO_POR_ENEMIGO,
+                transaction, activa, recompensas.experiencia)
+            eventos.push(`¡Victoria! Obtienes ${recompensas.esquirlas} esquirlas.`)
+            await registrar(personaje, 'VICTORIA', `Vences a ${especie.nombre}`, transaction, { encuentroId: encuentro.id })
+        }
+
         if (accionSalvaje === 'DEFENSA') eventos.push(`${especie.nombre} se defiende.`)
         if (accion === 'ATAQUE') {
             const golpe = aplicarGuardia(calcularDaño({ atacante: { ataque: activa.ataque, elemento: activa.especie.elemento }, defensor: salvaje, rng }), accionSalvaje)
             encuentro.hpActual = Math.max(0, encuentro.hpActual - golpe.daño)
             eventos.push(mensajeDaño(activa.apodo ?? activa.especie.nombre, golpe))
-            if (!encuentro.hpActual) {
-                recompensas = {
-                    experiencia: encuentro.nivel * EXPERIENCIA_CRIATURA_POR_ENEMIGO,
-                    esquirlas: encuentro.nivel * ESQUIRLAS_POR_ENEMIGO
-                }
-                personaje.esquirlas += recompensas.esquirlas
-                await resolverLegendario('DERROTADO')
-                await otorgarExperiencia(personaje, encuentro.nivel * EXPERIENCIA_CUSTODIO_POR_ENEMIGO,
-                    transaction, activa, recompensas.experiencia)
-                eventos.push(`¡Victoria! Obtienes ${recompensas.esquirlas} esquirlas.`)
-                await registrar(personaje, 'VICTORIA', `Vences a ${especie.nombre}`, transaction, { encuentroId: encuentro.id })
+            if (!encuentro.hpActual) await registrarVictoria()
+        } else if (accion === 'ESPECIAL') {
+            if (!especialDisponible(encuentro.turno)) {
+                throw new ErrorAplicacion('REGLA', 'La técnica elemental aún se está recargando')
             }
+            const base = calcularEspecial({ atacante: { ataque: activa.ataque, elemento: activa.especie.elemento }, defensor: salvaje, rng })
+            const golpe = base.habilidad.ignoraGuardia ? base : aplicarGuardia(base, accionSalvaje)
+            encuentro.hpActual = Math.max(0, encuentro.hpActual - golpe.daño)
+            const eficacia = golpe.efectividad === 'MUY_EFICAZ' ? ' ¡Es muy eficaz!' : golpe.efectividad === 'POCO_EFICAZ' ? ' Es poco eficaz.' : ''
+            const nombrePropio = activa.apodo ?? activa.especie.nombre
+            eventos.push(`${nombrePropio} desata ${base.habilidad.nombre}: ${golpe.daño} de daño.${eficacia}`)
+            if (base.habilidad.curaPropioPorcentaje && activa.hpActual < activa.hpMax) {
+                const cura = Math.max(2, Math.round(activa.hpMax * base.habilidad.curaPropioPorcentaje))
+                activa.hpActual = Math.min(activa.hpMax, activa.hpActual + cura)
+                await activa.save({ transaction })
+                eventos.push(`${nombrePropio} recupera ${cura} HP.`)
+            }
+            if (base.habilidad.curaVitalidad && personaje.vitalidad < personaje.vitalidadMax) {
+                const curaVit = Math.min(base.habilidad.curaVitalidad, personaje.vitalidadMax - personaje.vitalidad)
+                personaje.vitalidad += curaVit
+                eventos.push(`Tu Custodio recupera ${curaVit} de vitalidad.`)
+            }
+            if (!encuentro.hpActual) await registrarVictoria()
         } else if (accion === 'DEFENSA') {
             eventos.push(`${activa.apodo ?? activa.especie.nombre} se defiende.`)
         } else if (accion === 'CIERRE') {

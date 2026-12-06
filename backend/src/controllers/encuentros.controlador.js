@@ -12,6 +12,7 @@ async function resolver(req, res, accion) {
 }
 
 export const atacar = (req, res) => resolver(req, res, 'ATAQUE')
+export const especial = (req, res) => resolver(req, res, 'ESPECIAL')
 export const capturar = (req, res) => resolver(req, res, 'CAPTURA')
 export const curar = (req, res) => resolver(req, res, 'CURACION')
 export const huir = (req, res) => resolver(req, res, 'HUIDA')

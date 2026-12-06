@@ -29,6 +29,7 @@ export const MAPAS_GRAFICOS = {
     puntos: [
       { id: 'santuario', nombre: 'Santuario Rúnico', x: 160, y: 255, radio: 105 },
       { id: 'mercado', nombre: 'Mercado de Runas', x: 800, y: 300, radio: 105 },
+      { id: 'gremio', nombre: 'Gremio de la Orden', x: 480, y: 585, radio: 85 },
       salida('norte', 'SENDERO_SUSURROS', 510, 75),
     ],
   },

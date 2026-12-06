@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Phaser from 'phaser'
 import Minimapa from './Minimapa.jsx'
 import { encuadreMinimapa } from '../juego/minimapa.js'
@@ -9,12 +9,13 @@ import './AldeaGrafica.css'
 
 const SIN_OBSTACULOS = []
 
-export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alMercado, alViajar, personaje, aviso, eventos, zona, destinos = [], alExplorar, pausado }) {
+export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, personaje, aviso, eventos, zona, destinos = [], alExplorar, pausado }) {
   const contenedor = useRef(null)
   const botonViajar = useRef(null)
   const vistaMinimapa = useRef(null)
   const cursorMinimapa = useRef(null)
   const pausa = useRef(pausado)
+  const tecladoRef = useRef(null)
   const [cerca, setCerca] = useState(null)
   const [error, setError] = useState('')
   const [animandoExploracion, setAnimandoExploracion] = useState(false)
@@ -40,7 +41,13 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     })
   }
 
-  useEffect(() => { pausa.current = pausado }, [pausado])
+  useEffect(() => {
+    pausa.current = pausado
+    if (tecladoRef.current) {
+      tecladoRef.current.enabled = !pausado
+      if (pausado) tecladoRef.current.resetKeys()
+    }
+  }, [pausado])
   useEffect(() => {
     if (!puedeViajar) return
 
@@ -118,8 +125,11 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
         const [xInicial, yInicial] = mapa.inicio ?? [420, 360]
         personajeVisual = this.add.container(xInicial, yInicial, [sombra, caminata])
         actualizarMinimapa()
-        cursores = this.input.keyboard.createCursorKeys()
-        teclas = this.input.keyboard.addKeys('W,A,S,D')
+        cursores = this.input.keyboard.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT' }, false)
+        teclas = this.input.keyboard.addKeys('W,A,S,D', false)
+        this.input.keyboard.clearCaptures()
+        this.input.keyboard.enabled = !pausa.current
+        tecladoRef.current = this.input.keyboard
         const ajustarCamara = (tamano) => {
           const camara = this.cameras.main
           camara.setZoom(Math.max(tamano.width / 960, tamano.height / 640))
@@ -186,7 +196,10 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     } catch {
       setError('No se pudo iniciar el mapa. Recarga la página para volver a intentarlo.')
     }
-    return () => juego?.destroy(true)
+    return () => {
+      tecladoRef.current = null
+      juego?.destroy(true)
+    }
   }, [mapa, puntos, obstaculos])
 
   return <main className="aldea-grafica" aria-label={zona.nombre}>
@@ -199,8 +212,9 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     {encuentroActivo && <div className="aldea__encuentro"><a className="boton boton--primario" href="/encuentro">Volver al encuentro</a></div>}
     <section className="aldea__panel" aria-live="polite">{cerca?.id !== 'explorar' && <strong>{destinoActual?.nombre || puntoActual?.nombre || 'Explora la zona'}</strong>}
       {!cerca && <p>Toca el mapa o usa WASD para moverte.</p>}
-      {cerca?.id === 'santuario' && <div className="acciones"><button className="boton" type="button" disabled={!acciones.curar || ocupado} onClick={alCurar}>Sanar equipo</button><button className="boton" type="button" disabled={!acciones.guardar || ocupado} onClick={alGuardar}>Fijar reaparición</button></div>}
+      {cerca?.id === 'santuario' && <div className="acciones"><button className="boton boton--primario" type="button" onClick={alSantuario}>Entrar al santuario</button><button className="boton" type="button" disabled={!acciones.curar || ocupado} onClick={alCurar}>Sanar equipo</button><button className="boton" type="button" disabled={!acciones.guardar || ocupado} onClick={alGuardar}>Fijar reaparición</button></div>}
       {cerca?.id === 'mercado' && <button className="boton" type="button" disabled={!acciones.comprar || ocupado} onClick={alMercado}>Entrar al mercado</button>}
+      {cerca?.id === 'gremio' && <button className="boton boton--primario" type="button" onClick={alGremio}>Entrar al gremio</button>}
       {destinoActual && <div className="acciones">
         <button ref={botonViajar} className="boton boton--primario" type="button"
           disabled={!puedeViajar} aria-keyshortcuts={puedeViajar ? 'Enter' : undefined}

@@ -1,4 +1,4 @@
-﻿import { solicitar } from './api.services.js'
+import { solicitar } from './api.services.js'
 export const api = {
   especies: (q = '') => solicitar(`/especies${q}`),
   registrar: (cuerpo) => solicitar('/usuarios', { metodo: 'POST', cuerpo }),
@@ -16,6 +16,11 @@ export const api = {
   comprar: (cuerpo) => solicitar('/compras', { metodo: 'POST', cuerpo }),
   historial: (q) => solicitar(`/personajes/actual/historial?${q}`),
   fragmentos: () => solicitar('/personajes/actual/fragmentos'),
+  logros: () => solicitar('/personajes/actual/logros'),
+  reclamarLogro: (codigo) => solicitar(`/personajes/actual/logros/${codigo}/reclamar`, { metodo: 'POST', cuerpo: {} }),
+  misiones: () => solicitar('/personajes/actual/misiones'),
+  aceptarMision: (codigo) => solicitar(`/personajes/actual/misiones/${codigo}/aceptar`, { metodo: 'POST', cuerpo: {} }),
+  completarMision: (codigo) => solicitar(`/personajes/actual/misiones/${codigo}/completar`, { metodo: 'POST', cuerpo: {} }),
   zonas: () => solicitar('/zonas'),
   clima: () => solicitar('/clima'),
 }
