@@ -59,6 +59,7 @@ export default function Zona({ pausado = false, revision = '' }) {
   const [ultimoResultado, setUltimoResultado] = useState(null);
   const [clima, setClima] = useState(null);
   const [cargaZona, setCargaZona] = useState({ codigo: null, nombre: 'Vaelthyra' });
+  const [zonaOrigen, setZonaOrigen] = useState(null);
   const [transicionCombate, setTransicionCombate] = useState(null);
   const cargaInicioRef = useRef(0);
   const timerCargaRef = useRef(null);
@@ -213,6 +214,7 @@ export default function Zona({ pausado = false, revision = '' }) {
         personaje={personaje}
         pausado={pausado || Boolean(cargaZona) || Boolean(transicionCombate)}
         zona={zona}
+        zonaOrigen={zonaOrigen}
         destinos={destinos}
         acciones={{ ...acciones, guardar: acciones.guardar && !esPuntoReaparicion }}
         encuentroActivo={Boolean(encuentroActivoId)}
@@ -228,6 +230,7 @@ export default function Zona({ pausado = false, revision = '' }) {
         alViajar={(codigo) => {
           const destino = destinos.find((d) => d.codigo === codigo);
           cargaInicioRef.current = Date.now();
+          setZonaOrigen(zona.codigo);
           setCargaZona({ codigo, nombre: destino?.nombre || codigo });
           ejecutarAccion('viajar', () => viajarA(codigo));
         }}

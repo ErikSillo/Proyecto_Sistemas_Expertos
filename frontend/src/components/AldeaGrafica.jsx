@@ -5,13 +5,13 @@ import LetreroLore from './LetreroLore.jsx'
 import { encuadreMinimapa } from '../juego/minimapa.js'
 import { inclinacionHierba, roceDeBestia } from '../juego/hierba.js'
 import { avanzarRuta, buscarCamino, pasoLibre } from '../juego/movimiento.js'
-import { buscarPunto } from '../juego/puntosMapa.js'
+import { buscarPunto, puntoDeEntrada } from '../juego/puntosMapa.js'
 import { reproducirSonido } from '../juego/sonido.js'
 import './AldeaGrafica.css'
 
 const SIN_OBSTACULOS = []
 
-export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, alListo, personaje, aviso, eventos, clima, zona, destinos = [], alExplorar, pausado }) {
+export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, alListo, personaje, aviso, eventos, clima, zona, zonaOrigen, destinos = [], alExplorar, pausado }) {
   const contenedor = useRef(null)
   const botonViajar = useRef(null)
   const vistaMinimapa = useRef(null)
@@ -19,13 +19,16 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
   const pausa = useRef(pausado)
   const tecladoRef = useRef(null)
   const alListoRef = useRef(alListo)
+  const posicionActualRef = useRef({ x: 420, y: 360 })
   const [cerca, setCerca] = useState(null)
   const [error, setError] = useState('')
   const [animandoExploracion, setAnimandoExploracion] = useState(false)
   const [letreroAbierto, setLetreroAbierto] = useState(false)
+  const [mapaAmpliado, setMapaAmpliado] = useState(false)
   const exploracionVisual = useRef(false)
   const { puntos } = mapa
   const obstaculos = mapa.obstaculos ?? SIN_OBSTACULOS
+  const inicioEntrada = useMemo(() => puntoDeEntrada(mapa, zonaOrigen, obstaculos), [mapa, zonaOrigen, obstaculos])
   const puntoLetrero = useMemo(() => {
     const [ix, iy] = mapa.inicio ?? [420, 360]
     const inicio = { x: ix, y: iy }
@@ -37,7 +40,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
   const puntosEscena = useMemo(() => [...puntos, puntoLetrero], [puntos, puntoLetrero])
   const puntoActual = puntosEscena.find(punto => punto.id === cerca?.id)
   const destinoActual = destinos.find(destino => destino.codigo === puntoActual?.destino)
-  const pausaEfectiva = pausado || letreroAbierto
+  const pausaEfectiva = pausado || letreroAbierto || mapaAmpliado
   const puedeViajar = Boolean(destinoActual?.accesible) && !encuentroActivo && !ocupado && !pausaEfectiva
   const destinosVisuales = useRef(destinos)
   const [exploradas, setExploradas] = useState([])
@@ -94,8 +97,9 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     function actualizarMinimapa() {
       const vista = vistaMinimapa.current
       const cursor = cursorMinimapa.current
-      if (!vista || !cursor) return
       const { x, y } = personajeVisual
+      posicionActualRef.current = { x, y }
+      if (!vista || !cursor) return
       const encuadre = encuadreMinimapa(x, y)
       vista.style.transform = `translate(${-encuadre.x / 9.6}%, ${-encuadre.y / 6.4}%)`
       cursor.style.left = `${x / 9.6}%`
@@ -146,7 +150,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
         const sombra = this.add.ellipse(0, 12, 27, 10, 0x08162c, 0.38)
         this.anims.create({ key: 'caminar', frames: this.anims.generateFrameNumbers('custodio-caminar', { start: 0, end: 3 }), frameRate: 8, repeat: -1 })
         caminata = this.add.sprite(0, -14, 'custodio-caminar', 1).setDisplaySize(46, 58)
-        const [xInicial, yInicial] = mapa.inicio ?? [420, 360]
+        const [xInicial, yInicial] = inicioEntrada
         personajeVisual = this.add.container(xInicial, yInicial, [sombra, caminata])
         actualizarMinimapa()
         cursores = this.input.keyboard.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT' }, false)
@@ -226,10 +230,19 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
       tecladoRef.current = null
       juego?.destroy(true)
     }
-  }, [mapa, puntosEscena, obstaculos])
+  }, [mapa, puntosEscena, obstaculos, inicioEntrada])
 
   return <main className="aldea-grafica" aria-label={zona.nombre}>
-    <Minimapa zona={zona} mapa={mapa} destinos={destinos} vista={vistaMinimapa} cursor={cursorMinimapa} />
+    <Minimapa
+      zona={zona}
+      mapa={mapa}
+      puntos={puntosEscena}
+      destinos={destinos}
+      vista={vistaMinimapa}
+      cursor={cursorMinimapa}
+      obtenerPosicion={() => posicionActualRef.current}
+      alCambiarAmpliado={setMapaAmpliado}
+    />
     <div className="aldea__mapa" ref={contenedor} aria-label={`Mapa de ${zona.nombre}: haz clic o toca para caminar`} />
     <section className="aldea__estado" aria-label="Estado del Custodio"><span className="aldea__insignia" aria-hidden="true">●</span><div><strong>{personaje.nombre}</strong><p>{personaje.rango} · Nivel {personaje.nivel}</p><div className="aldea__vida"><span style={{ width: `${Math.max(0, Math.min(100, personaje.vitalidad / personaje.vitalidadMax * 100))}%` }} /></div><small>Vitalidad {personaje.vitalidad}/{personaje.vitalidadMax} · ◆ {personaje.esquirlas}</small></div></section>
     <h1 className="aldea__titulo-mapa">{zona.nombre}</h1>
