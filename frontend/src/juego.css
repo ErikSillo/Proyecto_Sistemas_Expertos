@@ -130,3 +130,66 @@
 .ajustes__fila { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .ajustes__fila h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
 .ajustes__fila p { margin: 0; color: #b6c5db; font-size: .9rem; max-width: 44ch; }
+
+.transicion-combate {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 224, 150, .28), rgba(6, 12, 24, .92));
+  animation: destello-combate 750ms ease-out forwards;
+  pointer-events: none;
+}
+.transicion-combate__banda {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 16vh;
+  background: #050a14;
+}
+.transicion-combate__banda--sup { top: 0; animation: banda-sup 380ms ease-out forwards; }
+.transicion-combate__banda--inf { bottom: 0; animation: banda-inf 380ms ease-out forwards; }
+.transicion-combate__cartel {
+  display: grid;
+  gap: .3rem;
+  text-align: center;
+  padding: 1.25rem 2.25rem;
+  border-radius: 16px;
+  border: 2px solid #f3cf7d;
+  background: rgba(9, 18, 34, .94);
+  box-shadow: 0 0 50px rgba(243, 207, 125, .45);
+  animation: cartel-combate 460ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.transicion-combate__cartel span {
+  font-size: .8rem;
+  font-weight: 800;
+  letter-spacing: .24em;
+  color: #ffe39a;
+}
+.transicion-combate__cartel strong {
+  font-family: Georgia, serif;
+  font-size: clamp(1.7rem, 4.5vw, 2.7rem);
+  color: #ffffff;
+}
+@keyframes destello-combate {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes banda-sup {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+@keyframes banda-inf {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes cartel-combate {
+  0% { opacity: 0; transform: scale(.75); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transicion-combate, .transicion-combate__banda--sup,
+  .transicion-combate__banda--inf, .transicion-combate__cartel { animation: none; }
+}

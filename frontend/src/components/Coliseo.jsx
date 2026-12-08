@@ -45,6 +45,14 @@ export default function Coliseo({ encuentro, especieActiva, animacion }) {
     {animacion && <div key={animacion.turno} className="arena__proyectiles" aria-hidden="true">
       {animacion.ataque && <i className="arena__proyectil" data-elemento={activa?.elemento ?? especieActiva?.elemento} />}
       {animacion.respuesta && <i className="arena__proyectil arena__proyectil--rival" data-elemento={encuentro.salvaje.especie.elemento} />}
+      {animacion.captura && <>
+        <i className="arena__sello-volador" data-elemento={animacion.captura.elemento} />
+        <div className={`arena__sello-orbe ${animacion.captura.exito ? 'arena__sello-orbe--exito' : 'arena__sello-orbe--fallo'}`}>
+          <span className="arena__sello-anillo" />
+          <span className="arena__sello-nucleo" />
+          <strong className="arena__sello-cartel">{animacion.captura.exito ? '¡Vínculo sellado!' : '¡El sello falló!'}</strong>
+        </div>
+      </>}
     </div>}
   </section>
 }
