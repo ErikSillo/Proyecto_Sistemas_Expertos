@@ -6,7 +6,7 @@ import { encuadreMinimapa } from '../juego/minimapa.js'
 import { inclinacionHierba, roceDeBestia } from '../juego/hierba.js'
 import { avanzarRuta, buscarCamino, pasoLibre } from '../juego/movimiento.js'
 import { buscarPunto } from '../juego/puntosMapa.js'
-import { detenerCancionHierba, iniciarCancionHierba, reproducirSonido } from '../juego/sonido.js'
+import { reproducirSonido } from '../juego/sonido.js'
 import './AldeaGrafica.css'
 
 const SIN_OBSTACULOS = []
@@ -44,16 +44,6 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
   const exploradasVisuales = useRef(exploradas)
   const mataActual = cerca?.mata
   const explorada = exploradas.includes(mataActual)
-  const enHierba = cerca?.id === 'explorar' && !pausaEfectiva && !encuentroActivo
-
-  useEffect(() => {
-    if (enHierba) {
-      iniciarCancionHierba()
-    } else {
-      detenerCancionHierba()
-    }
-    return () => detenerCancionHierba()
-  }, [enHierba])
 
   function explorarMata() {
     if (mataActual == null || explorada || !acciones.explorar || ocupado || animandoExploracion) return
@@ -266,12 +256,9 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
         </button>
         {!destinoActual.accesible && destinoActual.motivo && <p>{destinoActual.motivo}</p>}
       </div>}
-      {cerca?.id === 'explorar' && <>
-        <p className="aldea__cancion-hierba" aria-hidden="true">♪ Y la hierba se movía… ♪</p>
-        {explorada
-          ? <p>Esta hierba ya ha sido explorada.</p>
-          : <button className={`boton boton--primario aldea__explorar ${animandoExploracion ? 'aldea__explorar--activo' : ''}`} type="button" disabled={!acciones.explorar || ocupado || animandoExploracion} onClick={explorarMata}>{ocupado || animandoExploracion ? 'Explorando…' : 'Explorar la hierba'}</button>}
-      </>}
+      {cerca?.id === 'explorar' && (explorada
+        ? <p>Esta hierba ya ha sido explorada.</p>
+        : <button className={`boton boton--primario aldea__explorar ${animandoExploracion ? 'aldea__explorar--activo' : ''}`} type="button" disabled={!acciones.explorar || ocupado || animandoExploracion} onClick={explorarMata}>{ocupado || animandoExploracion ? 'Explorando…' : 'Explorar la hierba'}</button>)}
     </section>
     <LetreroLore
       codigoZona={zona.codigo}
