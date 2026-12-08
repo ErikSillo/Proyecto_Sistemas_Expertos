@@ -4,7 +4,7 @@ Proyecto Integrador ISC-305 · Programación Web · III PAC 2026. Equipo: **Los 
 
 API REST del juego implementada conforme al plan de backend, fases 1 a 13. Incluye usuarios, mundo, personaje, exploración, combate, captura, equipo, inventario, curación, compras, progreso, historia e integración con clima real.
 
-El frontend incluye registro, inicio de sesión, creación del Custodio, zonas, combate, equipo, inventario, mercado, progreso y bestiario. La aldea y el sendero cuentan con escenas 2D; las demás zonas conservan la vista anterior. La arquitectura del backend está en [ARQUITECTURA.md](ARQUITECTURA.md).
+El frontend incluye registro, inicio de sesión, creación del Custodio, escenas 2D interactivas con Phaser para las zonas del mapa, vistas interiores en Aldea Lumyr (`/santuario`, `/tienda` con Bram el Mercader y `/gremio` con tablón de misiones), combate por turnos con técnica elemental especial y relevo de criaturas, consejero táctico basado en reglas (**Oráculo de Lumyr**, activable/desactivable desde `/ajustes`), audio procedural, guía rápida inicial, logros (`/logros`), equipo, inventario, progreso y bestiario. La arquitectura del backend está en [ARQUITECTURA.md](ARQUITECTURA.md).
 
 ## Ejecutar con Docker
 
@@ -23,6 +23,7 @@ Si `.env` ya existe, conserva su contenido. `JWT_SECRET` debe contener al menos 
 - Inicio de sesión: http://localhost:5173/login
 - Vista principal del juego: http://localhost:5173/zona
 - Diagnóstico: http://localhost:3000/api/salud
+- Documentación OpenAPI: http://localhost:3000/api/docs (y http://localhost:3000/api/docs/openapi.json)
 - Recursos del juego: http://localhost:3000/api/v1
 
 El backend usa `predev` para ejecutar migraciones y semillas pendientes antes de abrir el servidor. PostgreSQL conserva los datos en `pgdata`. El esquema ya no se crea desde los SQL de `backend/db/`; esos archivos solo remiten a `backend/src/database/`.
@@ -90,12 +91,19 @@ Los datos iniciales son los del plan: **8 objetos, 28 especies, 10 zonas, 18 con
 | `GET` | `/api/v1/personajes/actual/inventario` | JWT |
 | `GET` | `/api/v1/personajes/actual/historial` | JWT |
 | `GET` | `/api/v1/personajes/actual/fragmentos` | JWT |
+| `GET` | `/api/v1/personajes/actual/logros` | JWT |
+| `POST` | `/api/v1/personajes/actual/logros/:codigo/reclamar` | JWT |
+| `GET` | `/api/v1/personajes/actual/misiones` | JWT |
+| `POST` | `/api/v1/personajes/actual/misiones/:codigo/aceptar` | JWT |
+| `POST` | `/api/v1/personajes/actual/misiones/:codigo/completar` | JWT |
 | `GET` | `/api/v1/zonas` | JWT |
 | `POST` | `/api/v1/exploraciones` | JWT |
 | `GET` | `/api/v1/encuentros/activo` | JWT |
-| `POST` | `/api/v1/encuentros/:id/ataques` | JWT |
-| `POST` | `/api/v1/encuentros/:id/capturas` | JWT |
 | `POST` | `/api/v1/encuentros/:id/elecciones` | JWT |
+| `POST` | `/api/v1/encuentros/:id/relevos` | JWT |
+| `POST` | `/api/v1/encuentros/:id/ataques` | JWT |
+| `POST` | `/api/v1/encuentros/:id/especiales` | JWT |
+| `POST` | `/api/v1/encuentros/:id/capturas` | JWT |
 | `POST` | `/api/v1/encuentros/:id/defensas` | JWT |
 | `POST` | `/api/v1/encuentros/:id/cierres` | JWT |
 | `POST` | `/api/v1/encuentros/:id/curaciones` | JWT |
@@ -108,6 +116,8 @@ Los datos iniciales son los del plan: **8 objetos, 28 especies, 10 zonas, 18 con
 | `POST` | `/api/v1/curaciones` | JWT |
 | `POST` | `/api/v1/compras` | JWT |
 | `GET` | `/api/v1/clima` | JWT |
+| `GET` | `/api/docs` | Pública |
+| `GET` | `/api/docs/openapi.json` | Pública |
 | `GET` | `/api/salud` | Pública |
 
 Filtros admitidos: especies (`elemento`, `rareza`, `inicial`), objetos (`tipo`, `enVenta`), criaturas (`ubicacion`), inventario (`tipo`) e historial (`tipo`, `pagina`, `limite`). Las consultas booleanas usan `true` o `false`; el historial admite de 1 a 50 registros por página, diez por defecto.
@@ -142,7 +152,7 @@ npm run test:integracion
 npm audit --audit-level=high
 ```
 
-- `npm test`: 23 pruebas de reglas, infraestructura y cliente de clima. No requiere PostgreSQL ni Docker. La prueba de integración aparece omitida deliberadamente en este comando.
+- `npm test`: 32 pruebas unitarias de reglas (combate, técnicas especiales, logros, misiones, captura, progreso), infraestructura y cliente de clima. No requiere PostgreSQL ni Docker. La prueba de integración aparece omitida deliberadamente en este comando.
 - `npm run test:integracion`: crea su propio PostgreSQL 16 temporal en Docker, ejecuta 15 escenarios de integración y elimina únicamente ese contenedor al terminar. No utiliza las credenciales del proyecto ni modifica `pgdata`.
 - La integración comprueba migraciones y semillas idempotentes, reversión, sesiones, filtros, personaje, ubicación, exploración, turnos simultáneos, capturas, equipo, objetos clave, curación, derrota, rangos y los siete fragmentos de lore. Provoca fallos de persistencia para verificar rollback; los errores 500 que aparecen en esos casos son intencionales.
 - Se comprobó también la consulta real a Open-Meteo y la construcción y el arranque del contenedor del backend.
@@ -150,12 +160,12 @@ npm audit --audit-level=high
 
 La auditoría final no reporta vulnerabilidades altas ni críticas. Reporta cuatro moderadas en las cadenas `nodemon`/`minimatch` y `sequelize`/`uuid`. No se aplicaron las reversiones de versión mayor sugeridas por `npm audit fix --force`.
 
-La configuración Docker suministrada es de desarrollo. Swagger era opcional en el plan y no se añadió; la documentación ejecutable entregada es la colección de Postman. El despliegue de producción y las escenas gráficas para el resto de las zonas siguen pendientes.
+La configuración Docker suministrada es de desarrollo. La documentación ejecutable de la API está disponible tanto en `/api/docs` (OpenAPI `3.0.3` en `/api/docs/openapi.json`) como en la colección de Postman. El despliegue de producción sigue pendiente.
 
 ## Escenas 2D interactivas
 
-La vista `/zona` usa Phaser para Aldea Lumyr y el Sendero de los Susurros. Mueve al Custodio con las flechas o WASD, o toca el mapa para caminar hacia un punto. En la aldea hay obstáculos y rutas alrededor de los edificios; acércate a los marcadores para utilizar el santuario, visitar el mercado o viajar. En el sendero puedes explorar o escoger uno de los caminos disponibles. Las acciones y sus restricciones siguen dependiendo de la API. Las demás zonas conservan la interfaz anterior.
+La vista `/zona` usa Phaser para las zonas ilustradas de Vaelthyra. Mueve al Custodio con las flechas o `WASD`, o toca el mapa para caminar hacia un punto. En **Aldea Lumyr** puedes acercarte a los edificios para entrar al **Santuario Rúnico** (`/santuario`), visitar el **Mercado de Runas** con Bram (`/tienda`), aceptar encargos en el **Gremio de la Orden** (`/gremio`) o viajar hacia el sendero. Al viajar entre zonas apareces por el camino de entrada correspondiente, con pantalla de carga de lore y un **letrero 2D interactivo** en cada zona que muestra tarjetas con su historia. El minimapa se puede ampliar a un **Mapa del Mundo** interactivo con las 10 zonas, zoom y arrastre. El HUD muestra el clima actual y un indicador en el menú cuando hay misiones o logros listos para cobrar; al encontrar una criatura salvaje en la hierba entras al combate con transición cinemática.
 
-El equipo, inventario, mercado y demás opciones se abren como paneles sobre el mapa. Los encuentros muestran las criaturas, el turno, los eventos y las acciones resueltas por el servidor. Las imágenes están en `frontend/public/imagenes/`; las del Custodio y los escenarios son ilustraciones generadas para el proyecto.
+El equipo, inventario, gremio, logros, ajustes y demás opciones se abren desde `☰ Menú` sobre el mapa. Los encuentros muestran animación de entrada al Coliseo, las criaturas, el turno, daño/curación flotante, técnica elemental especial (turnos pares), relevo de criaturas, animación de captura con Sello Rúnico, el **Oráculo de Lumyr** (desactivable en `/ajustes`) y las acciones resueltas por el servidor. Las imágenes están en `frontend/public/imagenes/`.
 
-Desde `frontend/`, ejecuta `npm test`, `npm run lint` y `npm run build` para comprobar las rutas de movimiento, el código y la compilación. El frontend verifica sus dependencias al arrancar en Docker. Después de cambiar `package.json` o el archivo de bloqueo, ejecuta `docker compose up -d --build frontend`.
+Desde `frontend/`, ejecuta `npm test` (33 pruebas de mapas, mundo, puntos de entrada, lore de zonas, hierba, movimiento, feedback de combate y Oráculo), `npm run lint` y `npm run build` para comprobar el código y la compilación. El frontend verifica sus dependencias al arrancar en Docker. Después de cambiar `package.json` o el archivo de bloqueo, ejecuta `docker compose up -d --build frontend`.

@@ -1,6 +1,8 @@
 import * as servicio from '../services/personajes.services.js'
 import * as servicioUbicacion from '../services/ubicacion.services.js'
 import * as servicioHistorial from '../services/historial.services.js'
+import * as servicioLogros from '../services/logros.services.js'
+import * as servicioMisiones from '../services/misiones.services.js'
 import { personajeVista, inventarioVista, fragmentosVista } from '../views/personajes.vista.js'
 import { historialVista } from '../views/historial.vista.js'
 import { ubicacionVista } from '../views/ubicacion.vista.js'
@@ -38,4 +40,24 @@ export async function viajar(req, res) {
 export async function guardar(req, res) {
     const resultado = await servicioUbicacion.guardar(req.usuario.id)
     res.json(respuestaExitosa({ personaje: personajeVista(resultado.personaje), eventos: resultado.eventos }))
+}
+
+export async function logros(req, res) {
+    res.status(200).json(respuestaExitosa(await servicioLogros.listar(req.usuario.id)))
+}
+
+export async function reclamarLogro(req, res) {
+    res.status(200).json(respuestaExitosa(await servicioLogros.reclamar(req.usuario.id, req.params.codigo)))
+}
+
+export async function misiones(req, res) {
+    res.status(200).json(respuestaExitosa(await servicioMisiones.listar(req.usuario.id)))
+}
+
+export async function aceptarMision(req, res) {
+    res.status(200).json(respuestaExitosa(await servicioMisiones.aceptar(req.usuario.id, req.params.codigo)))
+}
+
+export async function completarMision(req, res) {
+    res.status(200).json(respuestaExitosa(await servicioMisiones.completar(req.usuario.id, req.params.codigo)))
 }

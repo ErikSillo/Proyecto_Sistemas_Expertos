@@ -56,3 +56,195 @@
 @media (max-width: 700px) {
   .minimapa { top: 4rem; right: .7rem; width: min(11rem, calc(100vw - 1.4rem)); }
 }
+
+.minimapa__ventana--interactiva { cursor: zoom-in; }
+.minimapa__ampliar {
+  width: 100%;
+  margin-top: .4rem;
+  padding: .3rem .5rem;
+  border: 1px solid #8bbaff55;
+  border-radius: 6px;
+  background: #142642;
+  color: #e2efff;
+  font-size: .76rem;
+  cursor: pointer;
+}
+.minimapa__ampliar:hover { background: #1e375e; }
+
+.minimapa-completo-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(6, 12, 24, .85);
+  backdrop-filter: blur(7px);
+}
+.minimapa-completo {
+  width: min(1040px, 100%);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: 1.25rem;
+  border-radius: 18px;
+  border: 1px solid #8bbaff55;
+  background: linear-gradient(155deg, #162642, #091324);
+  box-shadow: 0 24px 65px #000a;
+  color: #eef4ff;
+  display: grid;
+  gap: .8rem;
+}
+.minimapa-completo__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+}
+.minimapa-completo__cabecera h2 { margin: .2rem 0 0; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+.minimapa-completo__acciones-top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.minimapa-completo__tabs { display: flex; gap: .4rem; }
+.minimapa-completo__tabs .boton,
+.minimapa-completo__zoom .boton { min-height: 36px; padding: .35rem .7rem; font-size: .82rem; }
+.minimapa-completo__controles {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.minimapa-completo__controles small { color: #a9bad4; font-size: .78rem; }
+.minimapa-completo__zoom { display: flex; align-items: center; gap: .4rem; }
+.minimapa-completo__zoom span { min-width: 3.1rem; text-align: center; font-weight: 700; font-size: .85rem; }
+
+.minimapa-completo__lienzo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  max-height: 62dvh;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #8bbaff44;
+  background: radial-gradient(circle at 50% 45%, #172b4a, #091222);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.minimapa-completo__lienzo--arrastrando { cursor: grabbing; }
+.minimapa-completo__transform {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  transition: transform 80ms ease-out;
+}
+.minimapa-completo__lienzo--arrastrando .minimapa-completo__transform { transition: none; }
+.minimapa-completo__zona-capa { position: relative; width: 100%; height: 100%; }
+.minimapa-completo__zona-capa img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+.mapa-mundo { position: relative; width: 100%; height: 100%; }
+.mapa-mundo__caminos { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mapa-mundo__camino { stroke: #6a7f9e66; stroke-width: 4; stroke-dasharray: 9 7; }
+.mapa-mundo__camino--activa { stroke: #f3cf7dcc; stroke-width: 5; stroke-dasharray: none; filter: drop-shadow(0 0 6px #f3cf7d55); }
+
+.mapa-mundo__nodo {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(82px, 11vw, 134px);
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #8bbaff88;
+  background: #0d1a2e;
+  color: #f4f8ff;
+  cursor: pointer;
+  box-shadow: 0 8px 22px #0009;
+  transition: transform .15s, border-color .15s;
+}
+.mapa-mundo__nodo:hover { transform: translate(-50%, -50%) scale(1.06); z-index: 4; }
+.mapa-mundo__nodo img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; pointer-events: none; }
+.mapa-mundo__etiqueta {
+  display: block;
+  padding: .22rem .32rem;
+  font-size: clamp(.62rem, .95vw, .76rem);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  background: rgba(9, 18, 34, .92);
+}
+.mapa-mundo__nodo--bloqueada { filter: grayscale(.75) brightness(.75); border-color: #7c8da866; }
+.mapa-mundo__nodo--seleccionada { border-color: #ffe39a; box-shadow: 0 0 0 2px #ffe39a55, 0 10px 24px #000b; z-index: 3; }
+.mapa-mundo__nodo--actual { border-color: #7ef2b2; box-shadow: 0 0 0 3px #7ef2b266, 0 10px 24px #000b; z-index: 4; }
+.mapa-mundo__aqui {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: .1rem .35rem;
+  border-radius: 999px;
+  background: #7ef2b2;
+  color: #072419;
+  font-style: normal;
+  font-size: .6rem;
+  font-weight: 800;
+}
+
+.mapa-mundo__detalle {
+  padding: .75rem .95rem;
+  border-radius: 12px;
+  border: 1px solid #8bbaff33;
+  background: rgba(8, 16, 30, .82);
+  font-size: .88rem;
+}
+.mapa-mundo__detalle span { color: #9fc5ff; font-size: .8rem; }
+.mapa-mundo__estado { color: #ffe39a !important; font-weight: 600; }
+.mapa-mundo__detalle p { margin: .3rem 0 0; color: #c7daf2; font-size: .86rem; }
+
+.minimapa-completo__pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #091324;
+  box-shadow: 0 2px 8px #000a;
+}
+.minimapa-completo__pin small {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: .15rem .4rem;
+  border-radius: 6px;
+  background: rgba(8, 16, 30, .9);
+  border: 1px solid #8bbaff55;
+  color: #f2f7ff;
+  font-size: .72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.minimapa-completo__pin--salida { background: #7ef2b2; }
+.minimapa-completo__pin--bloqueada { background: #ff8e8e; }
+.minimapa-completo__pin--servicio { background: #f3cf7d; border-radius: 4px; }
+.minimapa-completo__pin--jugador {
+  width: 16px;
+  height: 16px;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(139, 186, 255, .55), 0 2px 10px #000;
+  z-index: 3;
+}
+.minimapa-completo__pin--jugador small { background: #1e3f73; border-color: #bfe0ff; }
+
+.minimapa-completo__leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+  font-size: .82rem;
+  color: #c5d6ec;
+}
+.minimapa-completo__leyenda span { display: inline-flex; align-items: center; gap: .4rem; }
+.leyenda-punto { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
+.leyenda-punto--jugador { background: #fff; box-shadow: 0 0 0 2px #8bbaff; }
+.leyenda-punto--salida { background: #7ef2b2; }
+.leyenda-punto--bloqueada { background: #ff8e8e; }
+.leyenda-punto--servicio { background: #f3cf7d; border-radius: 3px; }

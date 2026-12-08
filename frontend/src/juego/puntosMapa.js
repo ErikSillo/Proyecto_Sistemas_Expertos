@@ -1,4 +1,4 @@
-import { OBSTACULOS_ALDEA } from './movimiento.js'
+import { OBSTACULOS_ALDEA, pasoLibre } from './movimiento.js'
 
 export const SALIDAS_SENDERO = [
   { id: 'norte', destino: 'ESPESURA_ARCANA', x: 480, y: 60, radio: 75 },
@@ -29,6 +29,7 @@ export const MAPAS_GRAFICOS = {
     puntos: [
       { id: 'santuario', nombre: 'Santuario Rúnico', x: 160, y: 255, radio: 105 },
       { id: 'mercado', nombre: 'Mercado de Runas', x: 800, y: 300, radio: 105 },
+      { id: 'gremio', nombre: 'Gremio de la Orden', x: 480, y: 585, radio: 85 },
       salida('norte', 'SENDERO_SUSURROS', 510, 75),
     ],
   },
@@ -214,5 +215,27 @@ export function buscarPunto(personaje, puntos, hierba) {
   if (punto) return punto
   const mata = masCercano(hierba, 46)
   return mata ? { id: 'explorar', mata: mata.id } : null
+}
+
+export function puntoDeEntrada(mapa, zonaOrigen, obstaculos = mapa.obstaculos ?? []) {
+  const predeterminado = mapa.inicio ?? [420, 360]
+  if (!zonaOrigen) return predeterminado
+  const entrada = mapa.puntos?.find((punto) => punto.destino === zonaOrigen)
+  if (!entrada) return predeterminado
+
+  const [cx, cy] = predeterminado
+  const dx = cx - entrada.x
+  const dy = cy - entrada.y
+  const dist = Math.hypot(dx, dy) || 1
+  const ux = dx / dist
+  const uy = dy / dist
+
+  for (const d of [72, 88, 56, 104, 42, 0]) {
+    const candidato = { x: Math.round(entrada.x + ux * d), y: Math.round(entrada.y + uy * d) }
+    if (pasoLibre(entrada, candidato, obstaculos)) {
+      return [candidato.x, candidato.y]
+    }
+  }
+  return [entrada.x, entrada.y]
 }
 

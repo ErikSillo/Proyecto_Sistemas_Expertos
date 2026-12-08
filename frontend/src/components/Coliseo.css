@@ -70,6 +70,8 @@
 .arena__reaccion--impacto { --primera-reaccion: arena-impacto 230ms ease-out 330ms; }
 .arena__reaccion--curacion { --primera-reaccion: arena-curar 500ms ease-out; }
 .arena__reaccion--vinculo { --primera-reaccion: arena-vinculo 510ms ease-out; }
+.arena__reaccion--absorcion-exito { --primera-reaccion: arena-absorber-exito 1650ms ease-in-out forwards; }
+.arena__reaccion--absorcion-fallo { --primera-reaccion: arena-absorber-fallo 1650ms ease-in-out; }
 .arena__reaccion--huida { --primera-reaccion: arena-huida 460ms ease-out; }
 .arena__reaccion--contraataque { --segunda-reaccion: arena-ataque 400ms ease-out 550ms; }
 .arena__reaccion--contraimpacto { --segunda-reaccion: arena-impacto 230ms ease-out 830ms; }
@@ -82,6 +84,50 @@
   border-radius: 48%;
   background: #8edaff35;
   box-shadow: 0 0 18px #8edaff88;
+  animation: arena-escudo 520ms ease-in-out;
+}
+
+.arena__flotante {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  pointer-events: none;
+  font-weight: 800;
+  font-size: clamp(1.2rem, 2.6vw, 1.75rem);
+  text-shadow: 0 2px 10px #060d18, 0 0 12px #0009;
+  opacity: 0;
+  animation: arena-flotante 850ms ease-out 260ms forwards;
+}
+.arena__flotante--retraso { animation-delay: 760ms; }
+.arena__flotante--danio { color: #ff8e8e; }
+.arena__flotante--curacion { color: #7ef2b2; animation-delay: 120ms; }
+.arena__flotante--muy-eficaz { color: #ffd470; font-size: clamp(1.35rem, 3vw, 2rem); }
+.arena__flotante--poco-eficaz { color: #b7c8df; }
+.arena__eficacia {
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  background: rgba(9, 18, 34, .88);
+  border: 1px solid currentColor;
+}
+
+@keyframes arena-flotante {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(.85); }
+  20% { opacity: 1; transform: translate(-50%, -6px) scale(1.08); }
+  75% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(.96); }
+}
+
+@keyframes arena-escudo {
+  0%, 100% { transform: scale(.96); opacity: .7; }
+  50% { transform: scale(1.05); opacity: 1; }
 }
 
 .arena__proyectiles {
@@ -143,8 +189,170 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arena__figura, .arena__reaccion, .arena__proyectil,
+  .arena__figura, .arena__reaccion, .arena__proyectil, .arena__flotante,
+  .arena__reaccion--guardia::after,
+  .arena__sello-volador, .arena__sello-orbe, .arena__sello-anillo, .arena__sello-cartel,
+  .combate--entrada .arena,
+  .combate--entrada .arena__combatiente--propio,
+  .combate--entrada .arena__combatiente--rival,
   .arena__movimiento:has(.arena__reaccion)::before { animation: none; }
+}
+
+.arena__sello-volador {
+  --origen: calc(50% - var(--separacion) / 2 - var(--ancho-combatiente) / 3);
+  --destino: calc(50% + var(--separacion) / 2 + var(--ancho-combatiente) / 2.2);
+  position: absolute;
+  bottom: calc(clamp(.5rem, 5dvh, 3rem) + min(18vw, 22dvh, 150px));
+  width: clamp(24px, 4.2vw, 42px);
+  aspect-ratio: 1;
+  border-radius: 6px;
+  border: 2px solid #e7f4ff;
+  background: radial-gradient(circle, #b5d8ff 15%, #4a88e0 65%, #234785);
+  box-shadow: 0 0 18px #7eb8ff;
+  opacity: 0;
+  animation: sello-arco 380ms cubic-bezier(.3, .75, .4, 1) forwards;
+}
+
+.arena__sello-orbe {
+  position: absolute;
+  left: calc(50% + var(--separacion) / 2 + var(--ancho-combatiente) / 2.2);
+  bottom: calc(clamp(.5rem, 5dvh, 3rem) + min(14vw, 17dvh, 118px));
+  width: clamp(54px, 8vw, 82px);
+  aspect-ratio: 1;
+  transform: translate(-50%, 50%);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  animation: sello-suspenso 1350ms ease-in-out 340ms forwards;
+}
+
+.arena__sello-anillo {
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 2px dashed #a8d4ff;
+  animation: sello-girar 1.2s linear infinite;
+}
+
+.arena__sello-nucleo {
+  width: 68%;
+  height: 68%;
+  border-radius: 10px;
+  transform: rotate(45deg);
+  border: 2px solid #eef6ff;
+  background: radial-gradient(circle, #dff2ff 12%, #5998ec 65%, #1e3b70);
+  box-shadow: 0 0 24px #8bc2ff;
+}
+
+.arena__sello-orbe--exito .arena__sello-nucleo {
+  animation: sello-nucleo-exito 450ms ease-out 1240ms forwards;
+}
+
+.arena__sello-orbe--fallo .arena__sello-nucleo {
+  animation: sello-nucleo-fallo 420ms ease-out 1240ms forwards;
+}
+
+.arena__sello-cartel {
+  position: absolute;
+  bottom: calc(100% + .65rem);
+  white-space: nowrap;
+  padding: .3rem .75rem;
+  border-radius: 999px;
+  font-size: .82rem;
+  letter-spacing: .04em;
+  background: rgba(8, 17, 34, .94);
+  border: 1px solid #9ec7ff;
+  color: #f4f8ff;
+  opacity: 0;
+  animation: sello-cartel 450ms ease-out 1260ms forwards;
+}
+
+.arena__sello-orbe--exito .arena__sello-cartel {
+  border-color: #7ef2b2;
+  color: #b8ffda;
+  box-shadow: 0 0 20px #7ef2b266;
+}
+
+.arena__sello-orbe--fallo .arena__sello-cartel {
+  border-color: #ff9c9c;
+  color: #ffd1d1;
+}
+
+@keyframes arena-absorber-exito {
+  0% { transform: scale(1); filter: brightness(1); opacity: 1; }
+  22% { transform: scale(1.08); filter: brightness(1.8) drop-shadow(0 0 20px #9fd0ff); opacity: 1; }
+  36%, 100% { transform: scale(.08) translateY(-20px); filter: brightness(2.2); opacity: 0; }
+}
+
+@keyframes arena-absorber-fallo {
+  0% { transform: scale(1); filter: brightness(1); opacity: 1; }
+  22% { transform: scale(1.06); filter: brightness(1.6) drop-shadow(0 0 18px #9fd0ff); opacity: 1; }
+  36%, 72% { transform: scale(.1) translateY(-18px); opacity: 0; }
+  88% { transform: scale(1.08); filter: brightness(1.4); opacity: 1; }
+  100% { transform: scale(1); filter: brightness(1); opacity: 1; }
+}
+
+@keyframes sello-arco {
+  0% { left: var(--origen); transform: translate(-50%, 0) rotate(0deg) scale(.7); opacity: 1; }
+  50% { transform: translate(-50%, -115px) rotate(220deg) scale(1.15); opacity: 1; }
+  92% { opacity: 1; }
+  100% { left: var(--destino); transform: translate(-50%, -10px) rotate(405deg) scale(1); opacity: 0; }
+}
+
+@keyframes sello-suspenso {
+  0% { opacity: 0; transform: translate(-50%, 50%) scale(.5); }
+  10% { opacity: 1; transform: translate(-50%, 50%) scale(1.12); }
+  22% { transform: translate(-50%, 50%) rotate(-16deg); }
+  34% { transform: translate(-50%, 50%) rotate(15deg); }
+  46% { transform: translate(-50%, 50%) rotate(-12deg); }
+  58% { transform: translate(-50%, 50%) rotate(12deg); }
+  70% { transform: translate(-50%, 50%) rotate(0deg) scale(1); }
+  100% { opacity: 1; transform: translate(-50%, 50%) scale(1.04); }
+}
+
+@keyframes sello-girar {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sello-nucleo-exito {
+  0% { filter: brightness(1); }
+  60% { transform: rotate(45deg) scale(1.22); border-color: #9effcc; box-shadow: 0 0 34px #7ef2b2; }
+  100% { transform: rotate(45deg) scale(1.05); border-color: #9effcc; background: radial-gradient(circle, #eafff4 15%, #48c98f 70%, #1c5a44); box-shadow: 0 0 26px #7ef2b2; }
+}
+
+@keyframes sello-nucleo-fallo {
+  0% { opacity: 1; }
+  50% { transform: rotate(45deg) scale(1.25); border-color: #ff9c9c; box-shadow: 0 0 26px #ff7e7e; }
+  100% { transform: rotate(45deg) scale(.4); opacity: 0; }
+}
+
+@keyframes sello-cartel {
+  0% { opacity: 0; transform: translateY(8px) scale(.9); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.combate--entrada .arena {
+  animation: arena-apertura 520ms ease-out;
+}
+.combate--entrada .arena__combatiente--propio {
+  animation: entrada-propio 560ms cubic-bezier(.22, 1, .36, 1);
+}
+.combate--entrada .arena__combatiente--rival {
+  animation: entrada-rival 560ms cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes arena-apertura {
+  from { opacity: .25; transform: scale(1.06); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes entrada-propio {
+  from { opacity: 0; transform: translateX(-48px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes entrada-rival {
+  from { opacity: 0; transform: translateX(48px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .combate__controles { display: grid; gap: .55rem; min-width: 0; }

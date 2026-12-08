@@ -16,6 +16,7 @@ import criaturasRouter from './routes/criaturas.router.js'
 import curacionesRouter from './routes/curaciones.router.js'
 import comprasRouter from './routes/compras.router.js'
 import climaRouter from './routes/clima.router.js'
+import docsRouter from './routes/docs.router.js'
 import { rutaNoEncontrada, manejarErrores } from './middlewares/middleware.js'
 
 const app = express()
@@ -38,6 +39,7 @@ app.use('/api/v1/criaturas', criaturasRouter)
 app.use('/api/v1/curaciones', curacionesRouter)
 app.use('/api/v1/compras', comprasRouter)
 app.use('/api/v1/clima', climaRouter)
+app.use('/api/docs', docsRouter)
 
 app.use(rutaNoEncontrada)
 app.use(manejarErrores)

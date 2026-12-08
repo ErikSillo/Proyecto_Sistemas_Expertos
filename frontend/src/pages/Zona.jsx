@@ -1,15 +1,18 @@
-﻿// Vista de referencia: Zona actual del Custodio.
+// Vista de referencia: Zona actual del Custodio.
 // Patrón a seguir en las demás páginas:
 //   1. La página solo maneja estado visual y eventos.
 //   2. Los datos llegan por servicios (services/zona.services.js), nunca con fetch directo.
 //   3. Las reglas (qué se puede explorar, a dónde se puede viajar) las decide el backend;
 //      la página solo muestra lo que la API indica en `acciones` y `destinos`.
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MAPAS_GRAFICOS } from '../juego/puntosMapa.js';
+import { reproducirSonido } from '../juego/sonido.js';
+import { api } from '../services/juego.services.js';
 import BarraProgreso from '../components/BarraProgreso.jsx';
 import EstadisticasCriatura from '../components/EstadisticasCriatura.jsx';
 import Minimapa from '../components/Minimapa.jsx';
+import PantallaCargaZona from '../components/PantallaCargaZona.jsx';
 const AldeaGrafica = lazy(() => import('../components/AldeaGrafica.jsx'));
 import {
   curarEnSantuario,
@@ -54,6 +57,35 @@ export default function Zona({ pausado = false, revision = '' }) {
   const [accionEnCurso, setAccionEnCurso] = useState(null);
   const [avisoAccion, setAvisoAccion] = useState(null);
   const [ultimoResultado, setUltimoResultado] = useState(null);
+  const [clima, setClima] = useState(null);
+  const [cargaZona, setCargaZona] = useState({ codigo: null, nombre: 'Vaelthyra' });
+  const [zonaOrigen, setZonaOrigen] = useState(null);
+  const [transicionCombate, setTransicionCombate] = useState(null);
+  const cargaInicioRef = useRef(0);
+  const timerCargaRef = useRef(null);
+  const zonaMontadaRef = useRef(null);
+
+  const finalizarCargaZona = useCallback((codigo) => {
+    if (codigo) zonaMontadaRef.current = codigo;
+    const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const transcurrido = Date.now() - cargaInicioRef.current;
+    const restante = reducido ? 0 : Math.max(0, 850 - transcurrido);
+    if (timerCargaRef.current) clearTimeout(timerCargaRef.current);
+    timerCargaRef.current = setTimeout(() => {
+      setCargaZona(null);
+      timerCargaRef.current = null;
+    }, restante);
+  }, []);
+
+  useEffect(() => {
+    if (!cargaZona) return;
+    const rescate = setTimeout(() => setCargaZona(null), 2800);
+    return () => clearTimeout(rescate);
+  }, [cargaZona]);
+
+  useEffect(() => () => {
+    if (timerCargaRef.current) clearTimeout(timerCargaRef.current);
+  }, []);
 
   const aplicarDatos = ([datosPersonaje, datosUbicacion, datosCronica]) => {
     setPersonaje(datosPersonaje);
@@ -63,14 +95,22 @@ export default function Zona({ pausado = false, revision = '' }) {
 
   useEffect(() => {
     let vigente = true;
+    if (!cargaInicioRef.current) cargaInicioRef.current = Date.now();
     cargarVista()
       .then((datos) => {
         if (!vigente) return;
         aplicarDatos(datos);
+        const zonaCargada = datos[1].zona;
+        if (MAPAS_GRAFICOS[zonaCargada.codigo] && zonaMontadaRef.current !== zonaCargada.codigo) {
+          setCargaZona({ codigo: zonaCargada.codigo, nombre: zonaCargada.nombre });
+        } else {
+          setCargaZona(null);
+        }
         setEstado('listo');
       })
       .catch((error) => {
         if (!vigente) return;
+        setCargaZona(null);
         setErrorCarga(error);
         setEstado('error');
       });
@@ -78,6 +118,12 @@ export default function Zona({ pausado = false, revision = '' }) {
       vigente = false;
     };
   }, [intentos, revision]);
+
+  useEffect(() => {
+    let vigente = true;
+    api.clima().then((datos) => { if (vigente) setClima(datos); }).catch(() => {});
+    return () => { vigente = false; };
+  }, []);
 
   const reintentarCarga = () => {
     setEstado('cargando');
@@ -91,12 +137,27 @@ export default function Zona({ pausado = false, revision = '' }) {
     setAvisoAccion(null);
     try {
       const datos = await operacion();
+      if (nombreAccion === 'explorar' && datos?.resultado === 'CRIATURA') {
+        reproducirSonido('especial');
+        alConfirmar?.();
+        const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (reducido) {
+          navegar('/encuentro');
+          return;
+        }
+        setTransicionCombate({ nombreSalvaje: datos?.encuentro?.salvaje?.especie?.nombre || 'Criatura salvaje' });
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        navegar('/encuentro');
+        return;
+      }
+      reproducirSonido(nombreAccion === 'curar' ? 'curacion' : nombreAccion === 'viajar' ? 'viaje' : 'clic');
       alConfirmar?.();
       const vistaActualizada = await cargarVista();
       // Ambos cambios se aplican juntos para que el resultado y la zona nunca se vean desfasados.
       setUltimoResultado({ accion: nombreAccion, ...datos });
       aplicarDatos(vistaActualizada);
     } catch (error) {
+      if (nombreAccion === 'viajar') setCargaZona(null);
       if (error.estado === 401) {
         setErrorCarga(error);
         setEstado('error');
@@ -110,9 +171,11 @@ export default function Zona({ pausado = false, revision = '' }) {
 
   if (estado === 'cargando') {
     return (
-      <div className="zona zona--centrada">
-        <p className="zona__cargando" role="status">Consultando el Archivo de Lumyr…</p>
-      </div>
+      <PantallaCargaZona
+        codigoZona={cargaZona?.codigo}
+        nombreZona={cargaZona?.nombre}
+        visible
+      />
     );
   }
 
@@ -129,23 +192,49 @@ export default function Zona({ pausado = false, revision = '' }) {
   const mapa = MAPAS_GRAFICOS[zona.codigo];
   if (mapa) {
     return <>
-      <Suspense fallback={<div className="zona zona--centrada" role="status">Preparando el mapa…</div>}>
+      <PantallaCargaZona
+        codigoZona={cargaZona?.codigo ?? zona.codigo}
+        nombreZona={cargaZona?.nombre ?? zona.nombre}
+        visible={Boolean(cargaZona)}
+      />
+      {transicionCombate && (
+        <div className="transicion-combate" role="status" aria-live="assertive">
+          <div className="transicion-combate__banda transicion-combate__banda--sup" />
+          <div className="transicion-combate__cartel">
+            <span>¡ENCUENTRO SALVAJE!</span>
+            <strong>{transicionCombate.nombreSalvaje}</strong>
+          </div>
+          <div className="transicion-combate__banda transicion-combate__banda--inf" />
+        </div>
+      )}
+      <Suspense fallback={null}>
       <AldeaGrafica
         key={`${personaje.id}:${zona.codigo}`}
         mapa={mapa}
         personaje={personaje}
-        pausado={pausado}
+        pausado={pausado || Boolean(cargaZona) || Boolean(transicionCombate)}
         zona={zona}
+        zonaOrigen={zonaOrigen}
         destinos={destinos}
         acciones={{ ...acciones, guardar: acciones.guardar && !esPuntoReaparicion }}
         encuentroActivo={Boolean(encuentroActivoId)}
         ocupado={hayAccionEnCurso}
         aviso={avisoAccion}
         eventos={ultimoResultado?.eventos}
+        clima={clima}
         alCurar={() => ejecutarAccion('curar', curarEnSantuario)}
         alGuardar={() => ejecutarAccion('guardar', fijarPuntoReaparicion)}
+        alSantuario={() => navegar('/santuario')}
+        alGremio={() => navegar('/gremio')}
         alMercado={() => navegar('/tienda')}
-        alViajar={(codigo) => ejecutarAccion('viajar', () => viajarA(codigo))}
+        alViajar={(codigo) => {
+          const destino = destinos.find((d) => d.codigo === codigo);
+          cargaInicioRef.current = Date.now();
+          setZonaOrigen(zona.codigo);
+          setCargaZona({ codigo, nombre: destino?.nombre || codigo });
+          ejecutarAccion('viajar', () => viajarA(codigo));
+        }}
+        alListo={() => finalizarCargaZona(zona.codigo)}
         alExplorar={(alConfirmar) => ejecutarAccion('explorar', explorarZona, alConfirmar)}
       />
       </Suspense>
