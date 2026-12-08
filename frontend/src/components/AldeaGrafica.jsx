@@ -1,31 +1,48 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Phaser from 'phaser'
 import Minimapa from './Minimapa.jsx'
+import LetreroLore from './LetreroLore.jsx'
 import { encuadreMinimapa } from '../juego/minimapa.js'
 import { inclinacionHierba, roceDeBestia } from '../juego/hierba.js'
 import { avanzarRuta, buscarCamino, pasoLibre } from '../juego/movimiento.js'
-import { buscarPunto } from '../juego/puntosMapa.js'
+import { buscarPunto, puntoDeEntrada } from '../juego/puntosMapa.js'
+import { reproducirSonido } from '../juego/sonido.js'
 import './AldeaGrafica.css'
 
 const SIN_OBSTACULOS = []
 
-export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, personaje, aviso, eventos, clima, zona, destinos = [], alExplorar, pausado }) {
+export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado, alCurar, alGuardar, alSantuario, alGremio, alMercado, alViajar, alListo, personaje, aviso, eventos, clima, zona, zonaOrigen, destinos = [], alExplorar, pausado }) {
   const contenedor = useRef(null)
   const botonViajar = useRef(null)
   const vistaMinimapa = useRef(null)
   const cursorMinimapa = useRef(null)
   const pausa = useRef(pausado)
   const tecladoRef = useRef(null)
+  const alListoRef = useRef(alListo)
+  const posicionActualRef = useRef({ x: 420, y: 360 })
   const [cerca, setCerca] = useState(null)
   const [error, setError] = useState('')
   const [animandoExploracion, setAnimandoExploracion] = useState(false)
+  const [letreroAbierto, setLetreroAbierto] = useState(false)
+  const [mapaAmpliado, setMapaAmpliado] = useState(false)
   const exploracionVisual = useRef(false)
   const { puntos } = mapa
-  const puntoActual = puntos.find(punto => punto.id === cerca?.id)
-  const destinoActual = destinos.find(destino => destino.codigo === puntoActual?.destino)
-  const puedeViajar = Boolean(destinoActual?.accesible) && !encuentroActivo && !ocupado && !pausado
-  const destinosVisuales = useRef(destinos)
   const obstaculos = mapa.obstaculos ?? SIN_OBSTACULOS
+  const inicioEntrada = useMemo(() => puntoDeEntrada(mapa, zonaOrigen, obstaculos), [mapa, zonaOrigen, obstaculos])
+  const puntoLetrero = useMemo(() => {
+    const [ix, iy] = mapa.inicio ?? [420, 360]
+    const inicio = { x: ix, y: iy }
+    const candidato = [[58, -14], [-58, -14], [0, 52], [0, -52], [0, 0]]
+      .map(([ox, oy]) => ({ x: ix + ox, y: iy + oy }))
+      .find((p) => pasoLibre(inicio, p, obstaculos)) ?? inicio
+    return { id: 'letrero', nombre: `Letrero de ${zona.nombre}`, x: candidato.x, y: candidato.y, radio: 68 }
+  }, [mapa, obstaculos, zona.nombre])
+  const puntosEscena = useMemo(() => [...puntos, puntoLetrero], [puntos, puntoLetrero])
+  const puntoActual = puntosEscena.find(punto => punto.id === cerca?.id)
+  const destinoActual = destinos.find(destino => destino.codigo === puntoActual?.destino)
+  const pausaEfectiva = pausado || letreroAbierto || mapaAmpliado
+  const puedeViajar = Boolean(destinoActual?.accesible) && !encuentroActivo && !ocupado && !pausaEfectiva
+  const destinosVisuales = useRef(destinos)
   const [exploradas, setExploradas] = useState([])
   const exploradasVisuales = useRef(exploradas)
   const mataActual = cerca?.mata
@@ -41,13 +58,14 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     })
   }
 
+  useEffect(() => { alListoRef.current = alListo }, [alListo])
   useEffect(() => {
-    pausa.current = pausado
+    pausa.current = pausaEfectiva
     if (tecladoRef.current) {
-      tecladoRef.current.enabled = !pausado
-      if (pausado) tecladoRef.current.resetKeys()
+      tecladoRef.current.enabled = !pausaEfectiva
+      if (pausaEfectiva) tecladoRef.current.resetKeys()
     }
-  }, [pausado])
+  }, [pausaEfectiva])
   useEffect(() => {
     if (!puedeViajar) return
 
@@ -79,8 +97,9 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
     function actualizarMinimapa() {
       const vista = vistaMinimapa.current
       const cursor = cursorMinimapa.current
-      if (!vista || !cursor) return
       const { x, y } = personajeVisual
+      posicionActualRef.current = { x, y }
+      if (!vista || !cursor) return
       const encuadre = encuadreMinimapa(x, y)
       vista.style.transform = `translate(${-encuadre.x / 9.6}%, ${-encuadre.y / 6.4}%)`
       cursor.style.left = `${x / 9.6}%`
@@ -108,7 +127,16 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
             hierba.push({ id, x, y, imagen, angulo: 0 })
           }
         }
-        for (const punto of puntos) {
+        for (const punto of puntosEscena) {
+          if (punto.id === 'letrero') {
+            this.add.rectangle(punto.x, punto.y + 4, 5, 16, 0x5c3b1e).setDepth(punto.y)
+            this.add.rectangle(punto.x, punto.y - 7, 26, 17, 0xd8bd85).setStrokeStyle(2, 0x5c3b1e).setDepth(punto.y + 1)
+            this.add.text(punto.x, punto.y - 22, 'Letrero', {
+              fontFamily: 'Georgia, serif', fontSize: '13px', color: '#fff3c4',
+              stroke: '#16202c', strokeThickness: 3,
+            }).setOrigin(0.5, 1).setDepth(punto.y + 2)
+            continue
+          }
           const destino = destinosVisuales.current.find(d => d.codigo === punto.destino)
           if (punto.destino && !destino) continue
           this.add.circle(punto.x, punto.y, 13, 0x12304c, 0.7).setStrokeStyle(2, 0xe2f6ff, 0.9)
@@ -122,7 +150,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
         const sombra = this.add.ellipse(0, 12, 27, 10, 0x08162c, 0.38)
         this.anims.create({ key: 'caminar', frames: this.anims.generateFrameNumbers('custodio-caminar', { start: 0, end: 3 }), frameRate: 8, repeat: -1 })
         caminata = this.add.sprite(0, -14, 'custodio-caminar', 1).setDisplaySize(46, 58)
-        const [xInicial, yInicial] = mapa.inicio ?? [420, 360]
+        const [xInicial, yInicial] = inicioEntrada
         personajeVisual = this.add.container(xInicial, yInicial, [sombra, caminata])
         actualizarMinimapa()
         cursores = this.input.keyboard.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT' }, false)
@@ -142,6 +170,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
           const punto = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
           ruta = buscarCamino(personajeVisual, punto, obstaculos)
         })
+        alListoRef.current?.()
       }
       update(tiempo, delta) {
         if (pausa.current) { ruta = []; if (caminata.anims.isPlaying) caminata.anims.stop(); caminata.setFrame(1); return }
@@ -185,7 +214,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
           if (caminata.anims.isPlaying) caminata.anims.stop()
           caminata.setFrame(1)
         }
-        const punto = buscarPunto(personajeVisual, puntos, hierba)
+        const punto = buscarPunto(personajeVisual, puntosEscena, hierba)
         const identidad = punto?.mata ?? punto?.id ?? null
         if (identidad !== anterior) { anterior = identidad; setCerca(punto) }
       }
@@ -195,15 +224,25 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
       juego = new Phaser.Game({ type: Phaser.AUTO, parent: contenedor.current, width: contenedor.current.clientWidth, height: contenedor.current.clientHeight, backgroundColor: '#102039', scene: Aldea, scale: { mode: Phaser.Scale.RESIZE }, input: { keyboard: { capture: [] } }, render: { antialias: true } })
     } catch {
       setError('No se pudo iniciar el mapa. Recarga la página para volver a intentarlo.')
+      alListoRef.current?.()
     }
     return () => {
       tecladoRef.current = null
       juego?.destroy(true)
     }
-  }, [mapa, puntos, obstaculos])
+  }, [mapa, puntosEscena, obstaculos, inicioEntrada])
 
   return <main className="aldea-grafica" aria-label={zona.nombre}>
-    <Minimapa zona={zona} mapa={mapa} destinos={destinos} vista={vistaMinimapa} cursor={cursorMinimapa} />
+    <Minimapa
+      zona={zona}
+      mapa={mapa}
+      puntos={puntosEscena}
+      destinos={destinos}
+      vista={vistaMinimapa}
+      cursor={cursorMinimapa}
+      obtenerPosicion={() => posicionActualRef.current}
+      alCambiarAmpliado={setMapaAmpliado}
+    />
     <div className="aldea__mapa" ref={contenedor} aria-label={`Mapa de ${zona.nombre}: haz clic o toca para caminar`} />
     <section className="aldea__estado" aria-label="Estado del Custodio"><span className="aldea__insignia" aria-hidden="true">●</span><div><strong>{personaje.nombre}</strong><p>{personaje.rango} · Nivel {personaje.nivel}</p><div className="aldea__vida"><span style={{ width: `${Math.max(0, Math.min(100, personaje.vitalidad / personaje.vitalidadMax * 100))}%` }} /></div><small>Vitalidad {personaje.vitalidad}/{personaje.vitalidadMax} · ◆ {personaje.esquirlas}</small></div></section>
     <h1 className="aldea__titulo-mapa">{zona.nombre}</h1>
@@ -221,6 +260,7 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
       {cerca?.id === 'santuario' && <div className="acciones"><button className="boton boton--primario" type="button" onClick={alSantuario}>Entrar al santuario</button><button className="boton" type="button" disabled={!acciones.curar || ocupado} onClick={alCurar}>Sanar equipo</button><button className="boton" type="button" disabled={!acciones.guardar || ocupado} onClick={alGuardar}>Fijar reaparición</button></div>}
       {cerca?.id === 'mercado' && <button className="boton" type="button" disabled={!acciones.comprar || ocupado} onClick={alMercado}>Entrar al mercado</button>}
       {cerca?.id === 'gremio' && <button className="boton boton--primario" type="button" onClick={alGremio}>Entrar al gremio</button>}
+      {cerca?.id === 'letrero' && <button className="boton boton--primario" type="button" onClick={() => { reproducirSonido('clic'); setLetreroAbierto(true) }}>Leer letrero</button>}
       {destinoActual && <div className="acciones">
         <button ref={botonViajar} className="boton boton--primario" type="button"
           disabled={!puedeViajar} aria-keyshortcuts={puedeViajar ? 'Enter' : undefined}
@@ -233,6 +273,13 @@ export default function AldeaGrafica({ mapa, acciones, encuentroActivo, ocupado,
         ? <p>Esta hierba ya ha sido explorada.</p>
         : <button className={`boton boton--primario aldea__explorar ${animandoExploracion ? 'aldea__explorar--activo' : ''}`} type="button" disabled={!acciones.explorar || ocupado || animandoExploracion} onClick={explorarMata}>{ocupado || animandoExploracion ? 'Explorando…' : 'Explorar la hierba'}</button>)}
     </section>
+    <LetreroLore
+      codigoZona={zona.codigo}
+      nombreZona={zona.nombre}
+      descripcionZona={zona.descripcion}
+      abierto={letreroAbierto}
+      alCerrar={() => setLetreroAbierto(false)}
+    />
   </main>
 }
 

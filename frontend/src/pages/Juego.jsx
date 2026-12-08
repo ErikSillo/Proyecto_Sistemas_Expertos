@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../services/juego.services.js'
 import { borrarToken, obtenerToken } from '../services/api.services.js'
@@ -41,6 +41,8 @@ export function Marco() {
  const navegar = useNavigate(), ubicacion = useLocation(), [abierto, setAbierto] = useState(false)
  const [sonido, setSonido] = useState(() => sonidoActivo())
  const [pendientes, setPendientes] = useState({ gremio: 0, logros: 0 })
+ const [revisionZona, setRevisionZona] = useState(0)
+ const rutaAnterior = useRef(ubicacion.pathname)
  const [guiaAbierta, setGuiaAbierta] = useState(() => {
   try {
    return localStorage.getItem(CLAVE_GUIA) !== '1'
@@ -48,6 +50,13 @@ export function Marco() {
    return false
   }
  })
+ useEffect(() => {
+  const previa = rutaAnterior.current
+  rutaAnterior.current = ubicacion.pathname
+  if (previa !== '/zona' && ubicacion.pathname === '/zona') {
+   Promise.resolve().then(() => setRevisionZona((v) => v + 1))
+  }
+ }, [ubicacion.pathname])
  useEffect(() => {
   let vigente = true
   Promise.all([api.misiones(), api.logros()])
@@ -57,7 +66,7 @@ export function Marco() {
    })
    .catch(() => {})
   return () => { vigente = false }
- }, [ubicacion.key])
+ }, [revisionZona])
  const cerrarGuia = () => {
   try {
    localStorage.setItem(CLAVE_GUIA, '1')
@@ -68,7 +77,7 @@ export function Marco() {
  }
  const panel = ubicacion.pathname !== '/zona'
  const totalPendientes = pendientes.gremio + pendientes.logros
- return <><Zona pausado={panel || abierto || guiaAbierta} revision={ubicacion.key} /><div className="menu-juego"><button type="button" className="menu-juego__boton menu-juego__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}{!abierto && totalPendientes > 0 && <span className="menu-juego__badge" aria-label={`${totalPendientes} recompensas listas`}>{totalPendientes}</span>}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/gremio','Gremio',pendientes.gremio],['/logros','Logros',pendientes.logros],['/historial','Historial'],['/ajustes','Ajustes']].map(([url,nombre,cuenta]) => <Link key={url} to={url} onClick={() => setAbierto(false)}><span>{nombre}</span>{cuenta > 0 && <span className="menu-juego__badge">{cuenta}</span>}</Link>)}<button type="button" onClick={() => { setAbierto(false); setGuiaAbierta(true) }}>Guía rápida</button><button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}<GuiaInicio abierta={guiaAbierta} alCerrar={cerrarGuia} /></>
+ return <><Zona pausado={panel || abierto || guiaAbierta} revision={revisionZona} /><div className="menu-juego"><button type="button" className="menu-juego__boton menu-juego__sonido" aria-label={sonido ? 'Silenciar efectos de sonido' : 'Activar efectos de sonido'} aria-pressed={sonido} onClick={() => setSonido(alternarSonido())}>{sonido ? '🔊' : '🔇'}</button><button type="button" className="menu-juego__boton" aria-expanded={abierto} aria-controls="menu-opciones" onClick={() => setAbierto(!abierto)}>{abierto ? '✕ Cerrar' : '☰ Menú'}{!abierto && totalPendientes > 0 && <span className="menu-juego__badge" aria-label={`${totalPendientes} recompensas listas`}>{totalPendientes}</span>}</button>{abierto && <div id="menu-opciones" className="menu-juego__opciones" aria-label="Opciones del juego">{[['/zona','Zona'],['/equipo','Equipo'],['/inventario','Inventario'],['/mapa','Mapa'],['/archivo','Archivo'],['/gremio','Gremio',pendientes.gremio],['/logros','Logros',pendientes.logros],['/historial','Historial'],['/ajustes','Ajustes']].map(([url,nombre,cuenta]) => <Link key={url} to={url} onClick={() => setAbierto(false)}><span>{nombre}</span>{cuenta > 0 && <span className="menu-juego__badge">{cuenta}</span>}</Link>)}<button type="button" onClick={() => { setAbierto(false); setGuiaAbierta(true) }}>Guía rápida</button><button onClick={() => { borrarToken(); navegar('/') }}>Cerrar sesión</button></div>}</div>{panel && <div className="panel-juego" role="dialog" aria-modal="true" aria-label="Panel del juego"><button className="panel-juego__cerrar" type="button" onClick={() => navegar('/zona')}>✕ Cerrar</button><Outlet /></div>}<GuiaInicio abierta={guiaAbierta} alCerrar={cerrarGuia} /></>
 }
 export function Registro() {
  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [confirmar, setConfirmar] = useState(''), [error, setError] = useState(''), [ocupado, setOcupado] = useState(false); const navegar = useNavigate()
@@ -140,6 +149,9 @@ export function Encuentro() {
       }
       if (accion === 'relevos') setMostrarRelevo(false)
       const ataque = accion === 'ataques' || accion === 'especiales'
+      const esCaptura = accion === 'capturas'
+      const capturaExito = respuesta.encuentro.estado === 'CAPTURADA'
+      const movimientoReducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const contraataque = respuesta.acciones?.ataqueSalvaje
       const feedback = extraerFeedbackCombate({ encuentroAnterior: encuentro, respuesta, accion })
       const sonidoAccion = { ataques: 'ataque', especiales: 'especial', defensas: 'defensa', curaciones: 'curacion', capturas: 'captura', huidas: 'huida', relevos: 'viaje' }[accion]
@@ -150,25 +162,31 @@ export function Encuentro() {
       if (contraataque) {
         setTimeout(() => reproducirSonido('impacto'), 700)
       }
+      if (esCaptura && !movimientoReducido) {
+        setTimeout(() => reproducirSonido('clic'), 620)
+        setTimeout(() => reproducirSonido('clic'), 980)
+        setTimeout(() => reproducirSonido(capturaExito ? 'victoria' : 'huida'), 1300)
+      }
       const efectoInicial = { ataques: 'ataque', especiales: 'ataque', curaciones: 'curacion', huidas: 'huida', defensas: 'guardia' }[accion]
       setAnimacion({
         turno: respuesta.encuentro.turno,
         ataque,
         respuesta: contraataque,
+        captura: esCaptura ? { exito: capturaExito, elemento: encuentro.salvaje?.especie?.elemento } : null,
         feedback,
         propio: [efectoInicial, contraataque && 'contraimpacto'].filter(Boolean),
         rival: [
           ataque && 'impacto',
           respuesta.acciones?.salvaje === 'DEFENSA' && 'guardia',
-          accion === 'capturas' && 'vinculo',
+          esCaptura && (capturaExito ? 'absorcion-exito' : 'absorcion-fallo'),
           contraataque && 'contraataque',
         ].filter(Boolean),
       })
-      // Mantiene en escena a la criatura que participó hasta que termine el contraataque.
-      if (accion !== 'cierres' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        await new Promise(resolve => setTimeout(resolve, contraataque ? 1030 : 630))
+      // Mantiene en escena a la criatura que participó hasta que termine la animación.
+      if (accion !== 'cierres' && !movimientoReducido) {
+        await new Promise(resolve => setTimeout(resolve, esCaptura ? 1750 : contraataque ? 1030 : 630))
       }
-      if (respuesta.encuentro.estado === 'CAPTURADA' || respuesta.encuentro.puedeCapturar) {
+      if ((respuesta.encuentro.estado === 'CAPTURADA' || respuesta.encuentro.puedeCapturar) && !(esCaptura && !movimientoReducido)) {
         reproducirSonido('victoria')
       } else if (respuesta.encuentro.estado === 'DERROTA') {
         reproducirSonido('derrota')
@@ -205,7 +223,7 @@ export function Encuentro() {
     ? recomendarAccionCombate({ encuentro, criaturas, objetos })
     : null
 
-  return <main className="combate">
+  return <main className="combate combate--entrada">
     <header className="combate__cabecera">
       <div><span>ENCUENTRO SALVAJE</span><h1>{encuentro.necesitaElegir ? 'Elige tu criatura' : puedeCapturar ? 'Victoria' : terminado ? etiqueta(encuentro.estado) : `Turno ${encuentro.turno}`}</h1></div>
       <div className="combate__cabecera-acciones">
