@@ -1,0 +1,50 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: vaelthyra-api
+    url: http://backend:3000
+    routes:
+      - name: ruta-api-general
+        paths:
+          - /api
+        strip_path: false
+      - name: ruta-sesiones
+        paths:
+          - /api/v1/sesiones
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 20
+              policy: local
+
+plugins:
+  - name: rate-limiting
+    service: vaelthyra-api
+    config:
+      minute: 120
+      policy: local
+  - name: correlation-id
+    service: vaelthyra-api
+    config:
+      header_name: X-Request-Id
+      generator: uuid
+      echo_downstream: true
+  - name: cors
+    service: vaelthyra-api
+    config:
+      origins:
+        - "http://localhost:5173"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Accept
+        - Authorization
+        - Content-Type
+      credentials: true
